@@ -1,5 +1,15 @@
 import { Link } from 'react-router-dom';
 import { BellRingIcon, ClipboardListIcon, GaugeIcon, ShieldCheckIcon, UsersIcon } from 'lucide-react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis } from
+'recharts';
 import { PageHeader } from '../components/common/PageHeader';
 import { StatCard } from '../components/common/StatCard';
 import { Panel } from '../components/common/Panel';
@@ -15,6 +25,57 @@ import {
 import { scoringLabel } from '../lib/permissions';
 import { useApp } from '../lib/store';
 import { formatDate } from '../lib/utils';
+
+const axisProps = {
+  stroke: 'var(--fg-subtle)',
+  fontSize: 11,
+  tickLine: false,
+  axisLine: { stroke: 'var(--line)' }
+};
+
+const tooltipStyle = {
+  backgroundColor: 'var(--surface)',
+  border: '1px solid var(--line)',
+  borderRadius: 6,
+  fontSize: 12,
+  color: 'var(--fg)'
+};
+
+function CompletionGauge({ pct }: {pct: number;}) {
+  const radius = 52;
+  const circumference = Math.PI * radius;
+  return (
+    <div className="flex flex-col items-center">
+      <svg viewBox="0 0 140 80" className="w-full max-w-[200px]">
+        <path
+          d="M 18 74 A 52 52 0 0 1 122 74"
+          fill="none"
+          stroke="var(--accent-soft)"
+          strokeWidth="12"
+          strokeLinecap="round" />
+        
+        <path
+          d="M 18 74 A 52 52 0 0 1 122 74"
+          fill="none"
+          stroke="var(--info)"
+          strokeWidth="12"
+          strokeLinecap="round"
+          strokeDasharray={`${pct / 100 * circumference} ${circumference}`} />
+        
+        <text
+          x="70"
+          y="66"
+          textAnchor="middle"
+          className="fill-current text-fg"
+          style={{ fontSize: 20, fontWeight: 600 }}>
+          
+          {pct}%
+        </text>
+      </svg>
+      <p className="mono-label mt-1">criteria submitted</p>
+    </div>);
+
+}
 
 export function DashboardPage() {
   const {
@@ -56,6 +117,18 @@ export function DashboardPage() {
     pending: allCriteria.filter((criterion) => criterion.evaluatorId === evaluatorId && criterion.status !== 'submitted').length
   })).
   sort((a, b) => b.pending - a.pending);
+
+  const completionPct = allCriteria.length ? Math.round(submittedCriteria.length / allCriteria.length * 100) : 0;
+  const daysLeft = activeCycle ?
+  Math.max(0, Math.ceil((new Date(activeCycle.submissionDeadline).getTime() - Date.now()) / 86400000)) :
+  0;
+  const departmentProgress = teams.map((team) => {
+    const criteria = periodEvaluations.
+    filter((evaluation) => evaluation.teamId === team.id).
+    flatMap((evaluation) => evaluation.criteria);
+    const done = criteria.filter((criterion) => criterion.status === 'submitted').length;
+    return { name: team.name, submitted: done, pending: criteria.length - done };
+  });
 
   const remind = (targets: typeof waiting) => {
     targets.forEach((target) => notify({
@@ -133,6 +206,49 @@ export function DashboardPage() {
             <StatCard label="Criteria submitted" value={`${submittedCriteria.length} / ${allCriteria.length}`} hint="across all evaluator groups" icon={<ClipboardListIcon size={15} />} />
             <StatCard label="Ready for Management" value={String(readyForReview.length)} hint="all required groups submitted" icon={<GaugeIcon size={15} />} />
             <StatCard label="Final approvals" value={String(approved.length)} hint="approved and locked" icon={<ShieldCheckIcon size={15} />} />
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
+            <Panel title="Cycle completion" description="Overall scoring pace this period">
+              <CompletionGauge pct={completionPct} />
+              <div className="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-3 text-center">
+                <div>
+                  <p className="font-mono text-sm text-fg">{submittedCriteria.length} / {allCriteria.length}</p>
+                  <p className="mono-label">criteria</p>
+                </div>
+                <div>
+                  <p className="font-mono text-sm text-fg">{daysLeft}</p>
+                  <p className="mono-label">days left</p>
+                </div>
+              </div>
+            </Panel>
+
+            <Panel
+              title="Department progress"
+              description="Submitted vs pending criteria per department"
+              className="xl:col-span-2">
+              
+              <div className="h-70 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={departmentProgress} margin={{ top: 4, right: 16, left: -16, bottom: 0 }}>
+                    <CartesianGrid stroke="var(--line)" strokeDasharray="3 3" vertical={false} />
+                    <XAxis
+                      dataKey="name"
+                      interval={0}
+                      angle={-18}
+                      textAnchor="end"
+                      height={52}
+                      {...axisProps} />
+                    
+                    <YAxis type="number" allowDecimals={false} {...axisProps} />
+                    <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'var(--accent-soft)' }} />
+                    <Legend wrapperStyle={{ fontSize: 11, color: 'var(--fg-muted)' }} />
+                    <Bar dataKey="submitted" name="Submitted" stackId="a" fill="var(--info)" />
+                    <Bar dataKey="pending" name="Pending" stackId="a" fill="var(--warning)" radius={[3, 3, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </Panel>
           </div>
 
           {missingSetup.length > 0 &&
