@@ -199,6 +199,7 @@ export function EmployeesTab() {
         { key: 'team', header: 'Team', sortable: true, value: (e) => teamById(e.teamId)?.name ?? '' },
         { key: 'rank', header: 'Rank', sortable: true, value: (e) => rankById(e.rankId)?.name ?? '' },
         { key: 'position', header: 'Position', sortable: true, value: (e) => positionById(e.positionId)?.title ?? '' },
+        { key: 'joined', header: 'Join date', sortable: true, value: (e) => e.hireDate },
         { key: 'contract', header: 'Contract end', sortable: true, value: (e) => e.contractEndDate ?? '' },
         {
           key: 'roles',
@@ -232,7 +233,7 @@ export function EmployeesTab() {
         { key: 'status', label: 'Status', type: 'select', options: [{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }] },
         {
           key: 'external',
-          label: 'External evaluator (e.g. a customer — no team or rank needed)',
+          label: 'External evaluator (e.g. a customer — team and rank are optional, and they are not scored)',
           type: 'checkbox',
           wide: true
         }]
@@ -244,13 +245,9 @@ export function EmployeesTab() {
           if (codeTaken(employee.employeeCode, employee.id)) return 'This employee code is already used.';
           if (emailTaken(employee.email, employee.id)) return 'This email is already used.';
           let cleaned: Employee = { ...employee, employeeCode: employee.employeeCode.trim(), firstName: employee.firstName.trim(), lastName: employee.lastName.trim(), email: employee.email.trim() };
-          if (cleaned.external) {
-            cleaned = { ...cleaned, teamId: null, branchId: null, rankId: null, positionId: null, contractEndDate: null };
-          } else {
-            const team = teamById(cleaned.teamId);
-            if (!team) return 'Choose a team (or mark the person as external).';
-            cleaned = { ...cleaned, branchId: team.branchId };
-          }
+          const team = teamById(cleaned.teamId);
+          if (!team && !cleaned.external) return 'Choose a team (or mark the person as external).';
+          cleaned = { ...cleaned, branchId: team?.branchId ?? null };
           upsert(setEmployees, cleaned, isNew);
           logAction(isNew ? 'Added employee' : 'Updated employee', 'Employees', fullName(cleaned));
           return null;

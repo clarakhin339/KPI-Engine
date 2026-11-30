@@ -52,9 +52,9 @@ export function Sidebar({ open, onClose }: {open: boolean;onClose: () => void;})
   {
     label: 'People & organization',
     items: [
-    { to: '/employees', label: 'Employee management', icon: <UsersIcon size={15} />, show: can('manage') },
     { to: '/departments', label: 'Department management', icon: <Building2Icon size={15} />, show: can('manage') },
-    { to: '/positions', label: 'Position management', icon: <BriefcaseIcon size={15} />, show: can('manage') }]
+    { to: '/positions', label: 'Position management', icon: <BriefcaseIcon size={15} />, show: can('manage') },
+    { to: '/employees', label: 'Employee management', icon: <UsersIcon size={15} />, show: can('manage') }]
 
   },
   {
