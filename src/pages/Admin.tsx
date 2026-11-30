@@ -5,18 +5,12 @@ import { useApp } from '../lib/store';
 import { AuditTab } from './admin/AuditTab';
 import { BandsTab } from './admin/BandsTab';
 import { CriteriaTab } from './admin/CriteriaTab';
-import { EmployeesTab } from './admin/EmployeesTab';
 import { EvaluationSetupTab } from './admin/EvaluationSetupTab';
-import { OrgTab } from './admin/OrgTab';
-import { RanksTab } from './admin/RanksTab';
 import { RolesTab } from './admin/RolesTab';
 import { SettingsTab } from './admin/SettingsTab';
 import { TemplatesTab } from './admin/TemplatesTab';
 
 const TABS = [
-{ id: 'employees', label: 'Employees' },
-{ id: 'organization', label: 'Teams & departments' },
-{ id: 'ranks', label: 'Ranks & positions' },
 { id: 'roles', label: 'Roles & assignments' },
 { id: 'criteria', label: 'KPI criteria' },
 { id: 'templates', label: 'KPI templates' },
@@ -29,13 +23,14 @@ const TABS = [
 export function AdminPage() {
   const { tab } = useParams();
   const navigate = useNavigate();
-  const { employees, roles, criteria, templates, kpiEvaluations, auditLogs } = useApp();
+  const { roles, criteria, templates, kpiEvaluations, auditLogs } = useApp();
 
-  const active = TABS.some((t) => t.id === tab) ? (tab as string) : 'employees';
-  if (!tab) return <Navigate to="/admin/employees" replace />;
+  const moved: Record<string, string> = { employees: '/employees', organization: '/departments', ranks: '/positions' };
+  if (tab && moved[tab]) return <Navigate to={moved[tab]} replace />;
+  const active = TABS.some((t) => t.id === tab) ? (tab as string) : 'roles';
+  if (!tab) return <Navigate to="/admin/roles" replace />;
 
   const counts: Record<string, number> = {
-    employees: employees.length,
     roles: roles.length,
     criteria: criteria.length,
     templates: templates.length,
@@ -57,9 +52,6 @@ export function AdminPage() {
         onChange={(id) => navigate(`/admin/${id}`)} />
       
 
-      {active === 'employees' && <EmployeesTab />}
-      {active === 'organization' && <OrgTab />}
-      {active === 'ranks' && <RanksTab />}
       {active === 'roles' && <RolesTab />}
       {active === 'criteria' && <CriteriaTab />}
       {active === 'templates' && <TemplatesTab />}

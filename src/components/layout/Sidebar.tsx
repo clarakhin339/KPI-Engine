@@ -2,12 +2,15 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   BellIcon,
+  BriefcaseIcon,
+  Building2Icon,
   CalendarRangeIcon,
   ClipboardCheckIcon,
   FileBarChartIcon,
   LayoutDashboardIcon,
   SettingsIcon,
   TrophyIcon,
+  UsersIcon,
   XIcon } from
 'lucide-react';
 import { cn, formatDate } from '../../lib/utils';
@@ -47,6 +50,14 @@ export function Sidebar({ open, onClose }: {open: boolean;onClose: () => void;})
     { to: '/score', label: scoringLabel(access, me), icon: <ClipboardCheckIcon size={15} />, badge: remaining, show: can('score') },
     { to: '/my-results', label: 'My results', icon: <TrophyIcon size={15} />, show: !me.external },
     { to: '/notifications', label: 'Notifications', icon: <BellIcon size={15} />, badge: unread, show: true }]
+
+  },
+  {
+    label: 'People & organization',
+    items: [
+    { to: '/employees', label: 'Employee management', icon: <UsersIcon size={15} />, show: can('manage') },
+    { to: '/departments', label: 'Department management', icon: <Building2Icon size={15} />, show: can('manage') },
+    { to: '/positions', label: 'Position management', icon: <BriefcaseIcon size={15} />, show: can('manage') }]
 
   },
   {
