@@ -232,7 +232,7 @@ export function DashboardPage() {
               description="Submitted vs pending criteria per department"
               className="xl:col-span-2"
             >
-              <div className="h-70 w-full">
+              <div className="w-full" style={{ height: 264 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={departmentProgress} margin={{ top: 4, right: 16, left: -16, bottom: 0 }}>
                     <CartesianGrid stroke="var(--line)" strokeDasharray="3 3" vertical={false} />
