@@ -158,7 +158,7 @@ export function CrudTable<T extends {id: string;}>({
             {isNew ? `Add ${noun}` : `Edit ${noun}`}
           </h2>
         </DialogHeader>
-        <DialogContent>
+        <DialogContent className="max-h-[70vh] overflow-y-auto">
           {draft &&
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {fields.map((field) => {

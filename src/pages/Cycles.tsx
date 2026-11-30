@@ -147,7 +147,7 @@ export function CyclesPage() {
             H1 runs 1 Jan – 30 Jun. H2 runs 1 Jul – 31 Dec. Set the separate submission window.
           </p>
         </DialogHeader>
-        <DialogContent>
+        <DialogContent className="max-h-[70vh] overflow-y-auto">
           <div className="grid grid-cols-2 gap-3">
             <Select
               label="Half"

@@ -270,7 +270,7 @@ export function EmployeesTab() {
             Columns: {IMPORT_HEADERS.join(', ')}. Team, rank and position must match the names configured in Admin.
           </p>
         </DialogHeader>
-        <DialogContent>
+        <DialogContent className="max-h-[70vh] overflow-y-auto">
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <input
