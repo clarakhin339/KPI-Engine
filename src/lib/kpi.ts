@@ -105,7 +105,7 @@ evaluatee?: Employee)
   )
   );
   if (!evaluatee?.teamId) return all;
-  const scoped = all.filter((employee) =>
+  return all.filter((employee) =>
   grantsOf(data, employee.id).some(
     (grant) =>
     grant.role.evaluatorGroup === group &&
@@ -113,7 +113,6 @@ evaluatee?: Employee)
     (grant.assignment.teamId === null || grant.assignment.teamId === evaluatee.teamId)
   )
   );
-  return scoped.length ? scoped : all;
 }
 
 export function canSeeKpiEvaluation(
