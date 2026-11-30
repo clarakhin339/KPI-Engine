@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { PageHeader } from '../components/common/PageHeader';
 import { Panel } from '../components/common/Panel';
 import { DataTable, type Column } from '../components/common/DataTable';
@@ -30,6 +31,7 @@ interface Row {
 export function ScoreTeamPage() {
   const {
     me,
+    can,
     access,
     myKpiEvaluations,
     kpiEvaluations,
@@ -41,6 +43,7 @@ export function ScoreTeamPage() {
     rankById,
     positionById
   } = useApp();
+  const navigate = useNavigate();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [teamFilter, setTeamFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -63,6 +66,13 @@ export function ScoreTeamPage() {
     filter((evaluation) => evaluation.cycleId === activeCycle.id).
     map((evaluation) => evaluation.employeeId)
   );
+  const liveFields = (employee: Employee | undefined, evaluation: EmployeeKpiEvaluation) => ({
+    name: employee ? fullName(employee) : evaluation.employeeName,
+    code: employee?.employeeCode ?? evaluation.employeeCode,
+    department: employee ? teamById(employee.teamId)?.name ?? '' : evaluation.teamName,
+    rank: employee ? rankById(employee.rankId)?.name ?? '' : evaluation.rankName,
+    position: employee ? positionById(employee.positionId)?.title ?? '' : evaluation.positionTitle
+  });
   const scoredRows: Row[] = myKpiEvaluations.
   filter((evaluation) => evaluation.cycleId === activeCycle.id).
   map((evaluation) => {
@@ -72,11 +82,7 @@ export function ScoreTeamPage() {
     return {
       evaluation,
       employeeId: evaluation.employeeId,
-      name: evaluation.employeeName,
-      code: evaluation.employeeCode,
-      department: evaluation.teamName,
-      rank: evaluation.rankName,
-      position: evaluation.positionTitle,
+      ...liveFields(employeeById(evaluation.employeeId), evaluation),
       status: submitted === criteria.length ? 'submitted' : started ? 'in-progress' : 'pending',
       assigned: criteria.length,
       submitted,
@@ -98,11 +104,7 @@ export function ScoreTeamPage() {
   map((evaluation) => ({
     evaluation,
     employeeId: evaluation.employeeId,
-    name: evaluation.employeeName,
-    code: evaluation.employeeCode,
-    department: evaluation.teamName,
-    rank: evaluation.rankName,
-    position: evaluation.positionTitle,
+    ...liveFields(employeeById(evaluation.employeeId), evaluation),
     status: evaluation.status,
     assigned: 0,
     submitted: 0,
@@ -132,10 +134,10 @@ export function ScoreTeamPage() {
   const rows = [...scoredRows, ...otherEvalRows, ...unassignedRows];
   const submittedEvaluations = scoredRows.filter((row) => row.status === 'submitted').length;
   const drafts = scoredRows.filter((row) => row.status === 'in-progress').length;
-  const teamIds = Array.from(new Set(rows.map((row) => row.evaluation?.teamId ?? employeeById(row.employeeId)?.teamId)));
+  const teamIds = Array.from(new Set(rows.map((row) => employeeById(row.employeeId)?.teamId ?? row.evaluation?.teamId)));
   const filtered = rows.filter(
     (row) =>
-    (teamFilter === 'all' || (row.evaluation?.teamId ?? employeeById(row.employeeId)?.teamId) === teamFilter) &&
+    (teamFilter === 'all' || (employeeById(row.employeeId)?.teamId ?? row.evaluation?.teamId) === teamFilter) &&
     (statusFilter === 'all' || row.status === statusFilter)
   );
 
@@ -182,18 +184,33 @@ export function ScoreTeamPage() {
     key: 'action',
     header: '',
     align: 'right',
-    render: (row) =>
-    row.evaluation ?
-    <Button
-      size="small"
-      variant={row.status === 'submitted' ? 'secondary' : 'primary'}
-      onClick={(event) => {
-        event.stopPropagation();
-        setSelectedId(row.employeeId);
-      }}>
-          {row.status === 'submitted' ? 'View' : 'Score'}
-        </Button> :
-    <span className="text-fgsubtle">—</span>
+    render: (row) => {
+      if (row.evaluation) {
+        return (
+          <Button
+            size="small"
+            variant={row.status === 'submitted' ? 'secondary' : 'primary'}
+            onClick={(event) => {
+              event.stopPropagation();
+              setSelectedId(row.employeeId);
+            }}>
+              {row.status === 'submitted' ? 'View' : 'Score'}
+            </Button>);
+      }
+      if (row.status === 'not-setup' && can('manage')) {
+        return (
+          <Button
+            size="small"
+            variant="primary"
+            onClick={(event) => {
+              event.stopPropagation();
+              navigate('/admin/evaluation-setup');
+            }}>
+              Set up
+            </Button>);
+      }
+      return <span className="text-fgsubtle">—</span>;
+    }
   }];
 
 
