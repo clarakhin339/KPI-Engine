@@ -5,8 +5,8 @@ import { StatusPill } from '../common/StatusPill';
 import { Button } from '../ui/Button';
 import { EntryCard } from './EntryCard';
 import { ScoreFields, toForm, toInput, type ScoreForm } from './ScoreFields';
+import { criteriaForEvaluator } from '../../lib/kpi';
 import { useApp } from '../../lib/store';
-import { canEditEvaluation, canViewEvaluation } from '../../lib/permissions';
 import type { Employee } from '../../lib/types';
 import { fullName } from '../../lib/utils';
 
@@ -25,166 +25,184 @@ export function EvaluationDrawer({
       [rankById(employee.rankId)?.name, positionById(employee.positionId)?.title, teamById(employee.teamId)?.name].
       filter(Boolean).
       join(' · ') :
-      undefined
-      }>
-      
+      undefined}>
       {employee && <DrawerBody key={employee.id} employee={employee} onClose={onClose} />}
     </Drawer>);
-
 }
 
 function DrawerBody({ employee, onClose }: {employee: Employee;onClose: () => void;}) {
   const {
     me,
-    access,
     can,
     activeCycle,
     cycles,
-    evaluations,
-    saveEvaluation,
-    reviseEvaluation,
-    summaryFor,
+    kpiEvaluations,
+    saveEvaluatorWork,
+    correctCriterionScore,
     bandById,
     pushToast
   } = useApp();
 
-  const forEmployee = evaluations.filter((e) => e.evaluateeId === employee.id);
-  const mine = forEmployee.find((e) => e.cycleId === activeCycle?.id && e.evaluatorId === me.id);
-  const editable = !!activeCycle && (!mine || canEditEvaluation(access, me.id, mine, activeCycle));
-  const others = forEmployee.filter(
-    (e) =>
-    e.cycleId === activeCycle?.id &&
-    e.evaluatorId !== me.id &&
-    canViewEvaluation(access, me.id, e, activeCycle)
+  const evaluation = kpiEvaluations.find(
+    (entry) => entry.employeeId === employee.id && entry.cycleId === activeCycle?.id
   );
-  const closed = cycles.
-  filter((c) => c.status === 'closed').
-  sort((a, b) => b.startDate.localeCompare(a.startDate));
-  const myPast = closed.flatMap((cycle) => {
-    const entry = forEmployee.find((e) => e.cycleId === cycle.id && e.evaluatorId === me.id);
-    return entry ? [{ cycle, entry }] : [];
-  });
+  const myCriteria = evaluation ? criteriaForEvaluator(evaluation, me.id) : [];
+  const locked = evaluation?.status === 'approved' || evaluation?.status === 'closed';
+  const canCorrect = !!evaluation && !locked && (can('manage') || (can('approve') && (evaluation.status === 'all-completed' || evaluation.status === 'management-review')));
+  const visibleCriteria = evaluation?.criteria.filter(
+    (criterion) => criterion.evaluatorId === me.id || canCorrect
+  ) ?? [];
+  const editable = !!evaluation && activeCycle?.status === 'active' && !locked &&
+  myCriteria.some((criterion) => criterion.status !== 'submitted');
 
-  const [form, setForm] = useState<ScoreForm>(toForm(mine));
+  const employeeHistory = kpiEvaluations.filter(
+    (entry) => entry.employeeId === employee.id && (entry.status === 'approved' || entry.status === 'closed')
+  );
+
+  const [forms, setForms] = useState<Record<string, ScoreForm>>(() =>
+  Object.fromEntries(myCriteria.map((criterion) => [criterion.id, toForm(criterion)]))
+  );
   const [error, setError] = useState('');
   const [revisingId, setRevisingId] = useState<string | null>(null);
-  const [reviseForm, setReviseForm] = useState<ScoreForm>(toForm());
+  const [reviseForm, setReviseForm] = useState<ScoreForm>({ score: '', comment: '' });
   const [reason, setReason] = useState('');
   const [reviseError, setReviseError] = useState('');
 
   const save = (submit: boolean) => {
-    const failure = saveEvaluation(employee.id, toInput(form), submit);
+    if (!evaluation) return;
+    const inputs = myCriteria.map((criterion) => {
+      const form = forms[criterion.id] ?? toForm(criterion);
+      const input = toInput(form);
+      return { criterionId: criterion.id, score: input.score, comment: input.comment };
+    });
+    const failure = saveEvaluatorWork(evaluation.id, inputs, submit);
     if (failure) {
       setError(failure);
       return;
     }
     setError('');
     pushToast({
-      title: submit ? 'Evaluation submitted' : mine?.status === 'submitted' ? 'Evaluation updated' : 'Draft saved',
+      title: submit ? 'Assigned criteria submitted' : 'Draft saved',
       description: fullName(employee),
       tone: 'success'
     });
-    if (submit || mine?.status === 'submitted') onClose();
+    if (submit) onClose();
   };
 
   const revise = () => {
-    if (!revisingId) return;
-    const failure = reviseEvaluation(revisingId, toInput(reviseForm), reason);
+    if (!evaluation || !revisingId) return;
+    const input = toInput(reviseForm);
+    const failure = correctCriterionScore(evaluation.id, revisingId, input.score, input.comment, reason);
     if (failure) {
       setReviseError(failure);
       return;
     }
     setRevisingId(null);
-    pushToast({ title: 'Entry revised', description: 'The change is recorded in the audit log.', tone: 'success' });
+    setReason('');
+    setReviseError('');
+    pushToast({ title: 'Score corrected', description: 'The change is recorded in the audit log.', tone: 'success' });
   };
+
+  if (!evaluation) {
+    return (
+      <p className="text-sm text-fgmuted">
+        No KPI evaluation has been assigned to {fullName(employee)} for {activeCycle?.name ?? 'the active period'}.
+      </p>);
+  }
 
   return (
     <>
       <section>
-        <div className="mb-2 flex items-center justify-between">
-          <h3 className="mono-label">Your evaluation · {activeCycle?.name}</h3>
-          <StatusPill status={mine?.status ?? 'not-started'} />
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <div>
+            <h3 className="mono-label">Assigned criteria · {activeCycle?.name}</h3>
+            <p className="mt-1 text-xs text-fgmuted">{evaluation.templateName}</p>
+          </div>
+          <StatusPill status={evaluation.status} />
         </div>
+
+        {locked &&
+        <p className="mb-3 flex items-center gap-1.5 rounded border border-line bg-panel2 px-3 py-2 text-xs text-fgmuted">
+          <LockIcon size={12} /> This evaluation is approved and locked against ordinary edits.
+        </p>
+        }
+
         {editable ?
-        <>
-            <ScoreFields idPrefix="own" form={form} onChange={setForm} />
-            {error && <p className="mt-2 text-sm text-danger">{error}</p>}
-            <div className="mt-3 flex justify-end gap-2">
-              {mine?.status === 'submitted' ?
-            <Button size="small" onClick={() => save(false)}>
-                  Update evaluation
-                </Button> :
-
-            <>
-                  <Button size="small" variant="secondary" onClick={() => save(false)}>
-                    Save draft
-                  </Button>
-                  <Button size="small" onClick={() => save(true)}>
-                    Submit
-                  </Button>
-                </>
-            }
+        <div className="space-y-3">
+            {myCriteria.map((criterion) =>
+          <ScoreFields
+            key={criterion.id}
+            idPrefix={criterion.id}
+            criterion={criterion}
+            form={forms[criterion.id] ?? toForm(criterion)}
+            onChange={(form) => setForms((prev) => ({ ...prev, [criterion.id]: form }))} />
+          )}
+            {error && <p className="text-sm text-danger">{error}</p>}
+            <div className="flex justify-end gap-2">
+              <Button size="small" variant="secondary" onClick={() => save(false)}>
+                Save draft
+              </Button>
+              <Button size="small" onClick={() => save(true)}>
+                Submit assigned criteria
+              </Button>
             </div>
-          </> :
+          </div> :
 
-        <>
-            {mine && <EntryCard evaluation={mine} />}
-            <p className="mt-2 flex items-center gap-1.5 text-xs text-fgmuted">
-              <LockIcon size={12} /> This entry is final and can no longer be changed.
-            </p>
-          </>
+        <p className="rounded border border-line bg-panel2 px-3 py-2 text-sm text-fgmuted">
+          {myCriteria.length ? 'Your assigned criteria are submitted.' : 'No KPI criteria are assigned to you for this employee.'}
+        </p>
         }
       </section>
 
-      {others.length > 0 &&
-      <section>
-          <h3 className="mono-label mb-2">Other evaluators · {activeCycle?.name}</h3>
+      {visibleCriteria.length > 0 &&
+      <section className="mt-6">
+          <h3 className="mono-label mb-2">{canCorrect ? 'Criterion record' : 'Your criterion record'}</h3>
           <ul className="space-y-2">
-            {others.map((entry) =>
-          <li key={entry.id}>
-                {revisingId === entry.id ?
+            {visibleCriteria.map((criterion) =>
+          <li key={criterion.id}>
+                {revisingId === criterion.id ?
             <div className="rounded border border-linestrong p-3">
-                    <ScoreFields idPrefix={`rev-${entry.id}`} form={reviseForm} onChange={setReviseForm} />
+                    <ScoreFields
+                idPrefix={`rev-${criterion.id}`}
+                criterion={criterion}
+                form={reviseForm}
+                onChange={setReviseForm} />
                     <label htmlFor="revise-reason" className="mt-3 block text-sm font-medium text-fg">
-                      Reason for revision
+                      Reason for correction
                     </label>
                     <input
                 id="revise-reason"
                 value={reason}
-                onChange={(e) => setReason(e.target.value)}
+                onChange={(event) => setReason(event.target.value)}
                 placeholder="Recorded in the audit log"
                 className="mt-1 h-9 w-full rounded border border-line bg-surface px-2.5 text-sm text-fg placeholder:text-fgsubtle" />
-              
                     {reviseError && <p className="mt-2 text-sm text-danger">{reviseError}</p>}
                     <div className="mt-3 flex justify-end gap-2">
                       <Button size="small" variant="secondary" onClick={() => setRevisingId(null)}>
                         Cancel
                       </Button>
                       <Button size="small" onClick={revise}>
-                        Save revision
+                        Save correction
                       </Button>
                     </div>
                   </div> :
 
             <EntryCard
-              evaluation={entry}
+              criterion={criterion}
               actions={
-              canEditEvaluation(access, me.id, entry, activeCycle) &&
+              canCorrect &&
               <Button
                 size="small"
                 variant="secondary"
                 onClick={() => {
-                  setRevisingId(entry.id);
-                  setReviseForm(toForm(entry));
+                  setRevisingId(criterion.id);
+                  setReviseForm(toForm(criterion));
                   setReason('');
                   setReviseError('');
                 }}>
-                
-                        Revise as HR
-                      </Button>
-
+                {can('approve') && !can('manage') ? 'Adjust score' : 'Correct score'}
+              </Button>
               } />
-
             }
               </li>
           )}
@@ -192,39 +210,22 @@ function DrawerBody({ employee, onClose }: {employee: Employee;onClose: () => vo
         </section>
       }
 
-      {can('view_reports') ?
-      closed.length > 0 &&
-      <section>
-            <h3 className="mono-label mb-2">Published results</h3>
-            <ul className="space-y-1.5">
-              {closed.map((cycle) => {
-            const summary = summaryFor(cycle.id, employee.id);
-            const band = bandById(summary.bandId);
+      {employeeHistory.length > 0 &&
+      <section className="mt-6">
+          <h3 className="mono-label mb-2">Published results</h3>
+          <ul className="space-y-1.5">
+            {employeeHistory.map((entry) => {
+            const band = bandById(entry.bandId);
+            const cycle = cycles.find((item) => item.id === entry.cycleId);
             return (
-              <li key={cycle.id} className="flex items-center gap-2 rounded border border-line px-3 py-2">
-                    <span className="text-sm text-fg">{cycle.name}</span>
-                    <span className="ml-auto font-mono text-sm text-fg">{summary.finalScore ?? '—'}</span>
-                    {band && <StatusPill status={band.label} tone={band.tone} />}
-                  </li>);
-
+              <li key={entry.id} className="flex items-center gap-2 rounded border border-line px-3 py-2">
+                  <span className="text-sm text-fg">{cycle?.name ?? entry.cycleId}</span>
+                  <span className="ml-auto font-mono text-sm text-fg">{entry.finalScore ?? '—'}%</span>
+                  {band && <StatusPill status={band.label} tone={band.tone} />}
+                </li>);
           })}
-            </ul>
-          </section> :
-
-      myPast.length > 0 &&
-      <section>
-            <h3 className="mono-label mb-2">Your previous scores</h3>
-            <ul className="space-y-1.5">
-              {myPast.map(({ cycle, entry }) =>
-          <li key={cycle.id} className="flex items-center gap-2 rounded border border-line px-3 py-2">
-                  <span className="text-sm text-fg">{cycle.name}</span>
-                  {entry.isDeduction && <StatusPill status="Deduction" tone="danger" />}
-                  <span className="ml-auto font-mono text-sm text-fg">{entry.score}</span>
-                </li>
-          )}
-            </ul>
-          </section>
+          </ul>
+        </section>
       }
     </>);
-
 }

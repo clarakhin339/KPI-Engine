@@ -1,30 +1,39 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import * as seed from './mockData';
 import {
-  canEditEvaluation,
-  hasCapability,
-  scorableEmployees,
-  scoringGrant,
-  type AccessData } from
-'./permissions';
-import { isValidScore, summarise } from './scoring';
+  allRequiredSubmitted,
+  criteriaForEvaluator,
+  eligibleForCycle,
+  evaluatorOptions,
+  finalMarks,
+  nextEvaluationStatus,
+  scorePercentage,
+  totalTemplateMarks,
+  REQUIRED_EVALUATOR_GROUPS
+} from './kpi';
+import * as seed from './mockData';
+import { hasCapability, type AccessData } from './permissions';
+import { bandFor, isValidScore } from './scoring';
 import type {
   AppNotification,
   AuditLog,
   Branch,
   Capability,
   Employee,
-  Evaluation,
+  EmployeeKpiEvaluation,
   EvaluationCycle,
+  EvaluatorGroup,
   ID,
+  KpiCriterion,
+  KpiEvaluationCriterion,
+  KpiTemplate,
   Position,
   Rank,
-  ReviewSummary,
   Role,
   RoleAssignment,
   ScoreBand,
-  Team } from
-'./types';
+  ScoreRevisionActor,
+  Team
+} from './types';
 import { fullName, uid } from './utils';
 
 interface Toast {
@@ -53,17 +62,31 @@ interface PersistedData {
   roles: Role[];
   assignments: RoleAssignment[];
   cycles: EvaluationCycle[];
-  evaluations: Evaluation[];
+  criteria: KpiCriterion[];
+  templates: KpiTemplate[];
+  kpiEvaluations: EmployeeKpiEvaluation[];
   bands: ScoreBand[];
-  summaries: ReviewSummary[];
   auditLogs: AuditLog[];
   notifications: AppNotification[];
   branding: Branding;
   theme: Theme;
 }
 
-const STORAGE_KEY = 'kpi-engine:data:v1';
-const STORAGE_VERSION = 1;
+export interface EvaluationSetupInput {
+  cycleId: ID;
+  employeeId: ID;
+  templateId: ID;
+  evaluatorByCriterionId: Record<ID, ID>;
+}
+
+export interface CriterionScoreInput {
+  criterionId: ID;
+  score: number;
+  comment: string;
+}
+
+const STORAGE_KEY = 'kpi-engine:data:v2';
+const STORAGE_VERSION = 2;
 
 function seedData(): PersistedData {
   return {
@@ -75,14 +98,15 @@ function seedData(): PersistedData {
     roles: seed.roles,
     assignments: seed.assignments,
     cycles: seed.cycles,
-    evaluations: seed.evaluations,
+    criteria: seed.criteria,
+    templates: seed.templates,
+    kpiEvaluations: seed.kpiEvaluations,
     bands: seed.bands,
-    summaries: seed.summaries,
     auditLogs: seed.auditLogs,
     notifications: seed.notifications,
     branding: {
       companyName: 'One Cloud Next Gen',
-      productName: 'KPI Evaluation',
+      productName: 'KPI Engine',
       locale: 'en-GB',
       timezone: 'Asia/Yangon',
       dateFormat: 'DD MMM YYYY'
@@ -118,9 +142,10 @@ function loadInitialData(): PersistedData {
       roles: savedArray(data.roles, fallback.roles),
       assignments: savedArray(data.assignments, fallback.assignments),
       cycles: savedArray(data.cycles, fallback.cycles),
-      evaluations: savedArray(data.evaluations, fallback.evaluations),
+      criteria: savedArray(data.criteria, fallback.criteria),
+      templates: savedArray(data.templates, fallback.templates),
+      kpiEvaluations: savedArray(data.kpiEvaluations, fallback.kpiEvaluations),
       bands: savedArray(data.bands, fallback.bands),
-      summaries: savedArray(data.summaries, fallback.summaries),
       auditLogs: savedArray(data.auditLogs, fallback.auditLogs),
       notifications: savedArray(data.notifications, fallback.notifications),
       branding: isRecord(data.branding) ? { ...fallback.branding, ...data.branding } as Branding : fallback.branding,
@@ -132,27 +157,18 @@ function loadInitialData(): PersistedData {
   }
 }
 
-export interface EvaluationInput {
-  score: number;
-  comment: string;
-  isDeduction: boolean;
-}
-
 type Setter<T> = React.Dispatch<React.SetStateAction<T>>;
 
 interface AppState {
-  /* auth */
   authenticated: boolean;
   me: Employee;
   login: (email: string) => boolean;
   logout: () => void;
   viewAs: (employeeId: ID) => void;
 
-  /* theme */
   theme: Theme;
   toggleTheme: () => void;
 
-  /* data */
   branches: Branch[];
   teams: Team[];
   ranks: Rank[];
@@ -161,13 +177,14 @@ interface AppState {
   roles: Role[];
   assignments: RoleAssignment[];
   cycles: EvaluationCycle[];
-  evaluations: Evaluation[];
+  criteria: KpiCriterion[];
+  templates: KpiTemplate[];
+  kpiEvaluations: EmployeeKpiEvaluation[];
   bands: ScoreBand[];
   auditLogs: AuditLog[];
   notifications: AppNotification[];
   branding: Branding;
 
-  /* configuration (admin screens) */
   setBranches: Setter<Branch[]>;
   setTeams: Setter<Team[]>;
   setRanks: Setter<Rank[]>;
@@ -175,30 +192,32 @@ interface AppState {
   setEmployees: Setter<Employee[]>;
   setRoles: Setter<Role[]>;
   setAssignments: Setter<RoleAssignment[]>;
+  setCriteria: Setter<KpiCriterion[]>;
+  setTemplates: Setter<KpiTemplate[]>;
   setBands: Setter<ScoreBand[]>;
   setBranding: Setter<Branding>;
 
-  /* access */
   access: AccessData;
   can: (capability: Capability) => boolean;
   activeCycle: EvaluationCycle | undefined;
-  scorable: Employee[];
+  myKpiEvaluations: EmployeeKpiEvaluation[];
 
-  /* evaluation & cycle actions — each returns an error message, or null on success */
-  saveEvaluation: (evaluateeId: ID, input: EvaluationInput, submit: boolean) => string | null;
-  reviseEvaluation: (evaluationId: ID, input: EvaluationInput, reason: string) => string | null;
-  createCycle: (half: 'H1' | 'H2', year: number) => string | null;
+  assignEvaluation: (input: EvaluationSetupInput) => string | null;
+  removeEvaluation: (evaluationId: ID) => string | null;
+  saveEvaluatorWork: (evaluationId: ID, inputs: CriterionScoreInput[], submit: boolean) => string | null;
+  correctCriterionScore: (evaluationId: ID, criterionId: ID, score: number, comment: string, reason: string) => string | null;
+  startManagementReview: (evaluationId: ID) => string | null;
+  approveEvaluation: (evaluationId: ID, discretionaryBonus: number | null) => string | null;
+  createCycle: (half: 'H1' | 'H2', year: number, evaluationStartDate: string, submissionDeadline: string) => string | null;
   activateCycle: (cycleId: ID) => string | null;
   closeCycle: (cycleId: ID) => string | null;
-  summaryFor: (cycleId: ID, employeeId: ID) => ReviewSummary;
+  employeeEligible: (employee: Employee, cycle: EvaluationCycle) => boolean;
 
-  /* platform */
   notify: (n: Pick<AppNotification, 'type' | 'title' | 'body' | 'employeeId'>) => void;
   markNotificationsRead: () => void;
   logAction: (action: string, module: string, entity: string, severity?: AuditLog['severity']) => void;
   resetData: () => void;
 
-  /* lookups */
   employeeById: (id: ID | null | undefined) => Employee | undefined;
   nameOf: (id: ID | null | undefined) => string;
   teamById: (id: ID | null | undefined) => Team | undefined;
@@ -207,8 +226,11 @@ interface AppState {
   positionById: (id: ID | null | undefined) => Position | undefined;
   roleById: (id: ID | null | undefined) => Role | undefined;
   bandById: (id: ID | null | undefined) => ScoreBand | undefined;
+  evaluationById: (id: ID | null | undefined) => EmployeeKpiEvaluation | undefined;
+  criterionById: (id: ID | null | undefined) => KpiCriterion | undefined;
+  templateById: (id: ID | null | undefined) => KpiTemplate | undefined;
+  evaluatorOptionsFor: (group: EvaluatorGroup, evaluatee?: Employee) => Employee[];
 
-  /* toasts */
   toasts: Toast[];
   pushToast: (t: Omit<Toast, 'id'>) => void;
   dismissToast: (id: string) => void;
@@ -221,22 +243,32 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
   const [authenticated, setAuthenticated] = useState(false);
   const [currentUserId, setCurrentUserId] = useState('e-1');
   const [theme, setTheme] = useState<Theme>(initialData.theme);
-
-  const [branches, setBranches] = useState<Branch[]>(initialData.branches);
-  const [teams, setTeams] = useState<Team[]>(initialData.teams);
-  const [ranks, setRanks] = useState<Rank[]>(initialData.ranks);
-  const [positions, setPositions] = useState<Position[]>(initialData.positions);
-  const [employees, setEmployees] = useState<Employee[]>(initialData.employees);
-  const [roles, setRoles] = useState<Role[]>(initialData.roles);
-  const [assignments, setAssignments] = useState<RoleAssignment[]>(initialData.assignments);
-  const [cycles, setCycles] = useState<EvaluationCycle[]>(initialData.cycles);
-  const [evaluations, setEvaluations] = useState<Evaluation[]>(initialData.evaluations);
-  const [bands, setBands] = useState<ScoreBand[]>(initialData.bands);
-  const [summaries, setSummaries] = useState<ReviewSummary[]>(initialData.summaries);
-  const [auditLogs, setAuditLogs] = useState<AuditLog[]>(initialData.auditLogs);
-  const [allNotifications, setNotifications] = useState<AppNotification[]>(initialData.notifications);
+  const [branches, setBranches] = useState(initialData.branches);
+  const [teams, setTeams] = useState(initialData.teams);
+  const [ranks, setRanks] = useState(initialData.ranks);
+  const [positions, setPositions] = useState(initialData.positions);
+  const [employees, setEmployees] = useState(initialData.employees);
+  const [roles, setRoles] = useState(initialData.roles);
+  const [assignments, setAssignments] = useState(initialData.assignments);
+  const [cycles, setCycles] = useState(initialData.cycles);
+  const [criteria, setCriteria] = useState(initialData.criteria);
+  const [templates, setTemplates] = useState(initialData.templates);
+  const [kpiEvaluations, setKpiEvaluations] = useState(initialData.kpiEvaluations);
+  const [bands, setBands] = useState(initialData.bands);
+  const [auditLogs, setAuditLogs] = useState(initialData.auditLogs);
+  const [allNotifications, setNotifications] = useState(initialData.notifications);
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const [branding, setBranding] = useState<Branding>(initialData.branding);
+  const [branding, setBranding] = useState(initialData.branding);
+
+  const me = employees.find((employee) => employee.id === currentUserId) ?? employees[0];
+  const access: AccessData = { employees, roles, assignments };
+  const activeCycle = cycles.find((cycle) => cycle.status === 'active');
+  const can = (capability: Capability) => hasCapability(access, me.id, capability);
+  const employeeById = (id: ID | null | undefined) => employees.find((employee) => employee.id === id);
+  const nameOf = (id: ID | null | undefined) => fullName(employeeById(id));
+  const evaluationById = (id: ID | null | undefined) => kpiEvaluations.find((evaluation) => evaluation.id === id);
+  const evaluatorOptionsFor = (group: EvaluatorGroup, evaluatee?: Employee) =>
+  evaluatorOptions(access, group, evaluatee);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -252,9 +284,10 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
       roles,
       assignments,
       cycles,
-      evaluations,
+      criteria,
+      templates,
+      kpiEvaluations,
       bands,
-      summaries,
       auditLogs,
       notifications: allNotifications,
       branding,
@@ -274,31 +307,47 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     roles,
     assignments,
     cycles,
-    evaluations,
+    criteria,
+    templates,
+    kpiEvaluations,
     bands,
-    summaries,
     auditLogs,
     allNotifications,
     branding,
     theme
   ]);
 
-  const me = employees.find((e) => e.id === currentUserId) ?? employees[0];
-  const access: AccessData = { employees, roles, assignments };
-  const activeCycle = cycles.find((c) => c.status === 'active');
-  const can = (capability: Capability) => hasCapability(access, me.id, capability);
+  useEffect(() => {
+    const today = new Date();
+    const hrIds = employees.
+    filter((employee) => hasCapability(access, employee.id, 'manage')).
+    map((employee) => employee.id);
+    const missing = employees.flatMap((employee) => {
+      if (!employee.contractEndDate || employee.external) return [];
+      const end = new Date(`${employee.contractEndDate}T00:00:00Z`);
+      const days = Math.ceil((end.getTime() - today.getTime()) / 86400000);
+      if (days < 0 || days > 120) return [];
+      return hrIds.map((hrId) => ({
+        id: `contract-${employee.id}-${hrId}-${employee.contractEndDate}`,
+        type: 'contract' as const,
+        title: `Contract expiry reminder · ${fullName(employee)}`,
+        body: `${employee.employeeCode}'s contract ends on ${employee.contractEndDate} (${days} day${days === 1 ? '' : 's'} remaining).`,
+        at: new Date().toISOString(),
+        read: false,
+        employeeId: hrId
+      }));
+    }).filter((notification) => !allNotifications.some((existing) => existing.id === notification.id));
+    if (missing.length) setNotifications((prev) => [...missing, ...prev]);
+  }, [employees, allNotifications, access]);
 
-  const employeeById = (id: ID | null | undefined) => employees.find((e) => e.id === id);
-  const nameOf = (id: ID | null | undefined) => fullName(employeeById(id));
-
-  const pushToast = useCallback((t: Omit<Toast, 'id'>) => {
+  const pushToast = useCallback((toast: Omit<Toast, 'id'>) => {
     const id = uid('toast');
-    setToasts((prev) => [...prev, { ...t, id }]);
+    setToasts((prev) => [...prev, { ...toast, id }]);
     window.setTimeout(() => setToasts((prev) => prev.filter((x) => x.id !== id)), 4000);
   }, []);
 
   const dismissToast = useCallback((id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
+    setToasts((prev) => prev.filter((toast) => toast.id !== id));
   }, []);
 
   const logAction: AppState['logAction'] = (action, module, entity, severity = 'info') => {
@@ -308,11 +357,335 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     );
   };
 
-  const notify: AppState['notify'] = (n) => {
+  const notify: AppState['notify'] = (notification) => {
     setNotifications((prev) => [
-    { ...n, id: uid('n'), at: new Date().toISOString(), read: false },
+    { ...notification, id: uid('n'), at: new Date().toISOString(), read: false },
     ...prev]
     );
+  };
+
+  const updateEvaluation = (evaluationId: ID, update: (evaluation: EmployeeKpiEvaluation) => EmployeeKpiEvaluation) => {
+    setKpiEvaluations((prev) => prev.map((evaluation) => evaluation.id === evaluationId ? update(evaluation) : evaluation));
+  };
+
+  const assignEvaluation: AppState['assignEvaluation'] = (input) => {
+    if (!can('manage')) return 'Only HR can set up evaluations.';
+    const cycle = cycles.find((item) => item.id === input.cycleId);
+    const employee = employeeById(input.employeeId);
+    const template = templates.find((item) => item.id === input.templateId);
+    if (!cycle || !employee || !template) return 'Choose a period, employee and template.';
+    if (template.cycleId !== cycle.id) return 'The template belongs to a different period.';
+    if (template.status !== 'active') return 'Choose an active KPI template.';
+    if (!eligibleForCycle(employee, cycle)) {
+      return `${fullName(employee)} does not meet the four-month eligibility rule for ${cycle.name}.`;
+    }
+    if (kpiEvaluations.some((evaluation) => evaluation.cycleId === cycle.id && evaluation.employeeId === employee.id)) {
+      return `${fullName(employee)} already has an evaluation for ${cycle.name}.`;
+    }
+    const seenCriteria = new Set<string>();
+    const now = new Date().toISOString();
+    const snapshots: KpiEvaluationCriterion[] = [];
+    for (const item of template.items) {
+      const criterion = criteria.find((candidate) => candidate.id === item.criterionId);
+      const evaluator = employeeById(input.evaluatorByCriterionId[item.criterionId]);
+      if (!criterion) return 'The template contains an unknown criterion.';
+      if (seenCriteria.has(criterion.id)) return 'A criterion cannot appear twice in one template.';
+      seenCriteria.add(criterion.id);
+      if (!evaluator) return `Choose an evaluator for ${criterion.name}.`;
+      if (evaluator.id === employee.id) return `${fullName(employee)} cannot evaluate their own KPI.`;
+      const grant = access.assignments.
+      filter((assignment) => assignment.employeeId === evaluator.id).
+      map((assignment) => ({
+        assignment,
+        role: access.roles.find((role) => role.id === assignment.roleId)
+      })).
+      find(
+        ({ role }) =>
+        !!role?.evaluatorGroup &&
+        role.capabilities.includes('score')
+      );
+      if (!grant?.role?.evaluatorGroup) {
+        return `${fullName(evaluator)} is not an eligible Team Lead, PM or HR evaluator.`;
+      }
+      const groupValue = grant.role.evaluatorGroup;
+      snapshots.push({
+        id: uid('ec'),
+        criterionId: criterion.id,
+        name: criterion.name,
+        description: criterion.description,
+        maxMarks: item.maxMarks,
+        evaluatorId: evaluator.id,
+        evaluatorGroup: groupValue,
+        score: null,
+        comment: '',
+        status: 'pending',
+        submittedAt: null,
+        lastModified: now,
+        revisions: []
+      });
+    }
+    const groupsPresent = new Set(snapshots.map((criterion) => criterion.evaluatorGroup));
+    if (!REQUIRED_EVALUATOR_GROUPS.every((group) => groupsPresent.has(group))) {
+      return 'Assign at least one criterion to each required evaluator group: Team Lead, PM and HR.';
+    }
+    const evaluation: EmployeeKpiEvaluation = {
+      id: uid('ke'),
+      cycleId: cycle.id,
+      employeeId: employee.id,
+      templateId: template.id,
+      templateName: template.name,
+      employeeCode: employee.employeeCode,
+      employeeName: fullName(employee),
+      branchId: employee.branchId,
+      branchName: branches.find((branch) => branch.id === employee.branchId)?.name ?? '',
+      teamId: employee.teamId,
+      teamName: teams.find((team) => team.id === employee.teamId)?.name ?? '',
+      positionId: employee.positionId,
+      positionTitle: positions.find((position) => position.id === employee.positionId)?.title ?? '',
+      rankId: employee.rankId,
+      rankName: ranks.find((rank) => rank.id === employee.rankId)?.name ?? '',
+      status: 'ready',
+      criteria: snapshots,
+      totalMarks: totalTemplateMarks(template.items),
+      finalMarks: null,
+      finalScore: null,
+      bandId: null,
+      discretionaryBonus: null,
+      approvedById: null,
+      approvedAt: null,
+      createdAt: now,
+      updatedAt: now
+    };
+    setKpiEvaluations((prev) => [evaluation, ...prev]);
+    Array.from(new Set(snapshots.map((criterion) => criterion.evaluatorId))).forEach((evaluatorId) =>
+    notify({
+      type: 'cycle',
+      title: `KPI evaluation assigned · ${cycle.name}`,
+      body: `You have been assigned criterion scores for ${fullName(employee)}.`,
+      employeeId: evaluatorId
+    })
+    );
+    logAction('Assigned KPI evaluation', 'Evaluation setup', `${fullName(employee)} · ${cycle.name} · ${template.name}`, 'warning');
+    return null;
+  };
+
+  const removeEvaluation: AppState['removeEvaluation'] = (evaluationId) => {
+    if (!can('manage')) return 'Only HR can remove evaluation setup.';
+    const evaluation = evaluationById(evaluationId);
+    if (!evaluation) return 'Evaluation not found.';
+    if (evaluation.criteria.some((criterion) => criterion.status !== 'pending')) {
+      return 'Only an evaluation that has not started can be removed.';
+    }
+    setKpiEvaluations((prev) => prev.filter((evaluation) => evaluation.id !== evaluationId));
+    logAction('Removed KPI evaluation', 'Evaluation setup', `${evaluation.employeeName} · ${evaluation.templateName}`, 'warning');
+    return null;
+  };
+
+  const saveEvaluatorWork: AppState['saveEvaluatorWork'] = (evaluationId, inputs, submit) => {
+    const evaluation = evaluationById(evaluationId);
+    const cycle = cycles.find((item) => item.id === evaluation?.cycleId);
+    if (!evaluation || !cycle) return 'Evaluation not found.';
+    if (cycle.status !== 'active') return 'The evaluation period is not active.';
+    if (evaluation.status === 'approved' || evaluation.status === 'closed') return 'This evaluation is already locked.';
+    const mine = criteriaForEvaluator(evaluation, me.id);
+    if (!mine.length) return 'No criteria are assigned to you for this employee.';
+    const inputMap = new Map(inputs.map((input) => [input.criterionId, input]));
+    const now = new Date().toISOString();
+    for (const criterion of mine) {
+      const input = inputMap.get(criterion.id) ?? { criterionId: criterion.id, score: criterion.score ?? NaN, comment: criterion.comment };
+      if (submit && (!isValidScore(input.score, criterion.maxMarks) || !input.comment.trim())) {
+        return `Enter a score from 0 to ${criterion.maxMarks} and a comment for ${criterion.name}.`;
+      }
+      if (!submit && input.score !== null && Number.isFinite(input.score) && !isValidScore(input.score, criterion.maxMarks)) {
+        return `${criterion.name} must be between 0 and ${criterion.maxMarks}.`;
+      }
+    }
+    const completesGate = submit && !allRequiredSubmitted(evaluation) &&
+    evaluation.criteria.every(
+      (criterion) => criterion.evaluatorId === me.id || criterion.status === 'submitted'
+    );
+    updateEvaluation(evaluationId, (current) => {
+      const updated = {
+        ...current,
+        criteria: current.criteria.map((criterion) => {
+          if (criterion.evaluatorId !== me.id) return criterion;
+          const input = inputMap.get(criterion.id) ?? { criterionId: criterion.id, score: criterion.score ?? NaN, comment: criterion.comment };
+          return {
+            ...criterion,
+            score: Number.isFinite(input.score) ? input.score : criterion.score,
+            comment: input.comment.trim(),
+            status: submit ? 'submitted' as const : 'in-progress' as const,
+            submittedAt: submit ? now : criterion.submittedAt,
+            lastModified: now
+          };
+        }),
+        updatedAt: now
+      };
+      return { ...updated, status: nextEvaluationStatus(updated) };
+    });
+    if (completesGate) {
+      employees.
+      filter((employee) => hasCapability(access, employee.id, 'approve')).
+      forEach((employee) => notify({
+        type: 'reminder',
+        title: 'KPI evaluation ready for Management Review',
+        body: `${evaluation.employeeName}'s Team Lead, PM and HR evaluator submissions are complete.`,
+        employeeId: employee.id
+      }));
+    }
+    logAction(submit ? 'Submitted assigned KPI criteria' : 'Saved KPI draft', 'KPI evaluation', `${evaluation.employeeName} · ${evaluation.templateName}`);
+    return null;
+  };
+
+  const correctCriterionScore: AppState['correctCriterionScore'] = (evaluationId, criterionId, score, comment, reason) => {
+    const evaluation = evaluationById(evaluationId);
+    const criterion = evaluation?.criteria.find((item) => item.id === criterionId);
+    if (!evaluation || !criterion) return 'Criterion not found.';
+    if (evaluation.status === 'approved' || evaluation.status === 'closed') return 'Approved evaluations are locked.';
+    const actorKind: ScoreRevisionActor | null = can('manage') ? 'hr_admin' : can('approve') ? 'management' : null;
+    if (!actorKind) return 'You are not allowed to correct this score.';
+    if (criterion.status !== 'submitted') return 'Only a submitted criterion can be corrected.';
+    if (actorKind === 'management' && evaluation.status !== 'all-completed' && evaluation.status !== 'management-review') {
+      return 'Management can adjust scores only after all evaluator groups submit.';
+    }
+    if (!isValidScore(score, criterion.maxMarks)) return `Enter a score from 0 to ${criterion.maxMarks}.`;
+    if (!reason.trim()) return 'A reason is required for a score correction.';
+    const now = new Date().toISOString();
+    updateEvaluation(evaluationId, (current) => ({
+      ...current,
+      criteria: current.criteria.map((item) => item.id === criterionId ? {
+        ...item,
+        score,
+        comment: comment.trim(),
+        lastModified: now,
+        revisions: [
+        { id: uid('rev'), at: now, actorId: me.id, actorKind, oldScore: item.score, newScore: score, reason: reason.trim() },
+        ...item.revisions]
+      } : item),
+      updatedAt: now
+    }));
+    notify({
+      type: 'reminder',
+      title: actorKind === 'hr_admin' ? 'HR corrected a KPI score' : 'Management adjusted a KPI score',
+      body: `${evaluation.employeeName} · ${criterion.name}: ${criterion.score ?? '—'} → ${score}. Reason: ${reason.trim()}`,
+      employeeId: criterion.evaluatorId
+    });
+    logAction(
+      actorKind === 'hr_admin' ? 'HR corrected KPI score' : 'Management adjusted KPI score',
+      actorKind === 'hr_admin' ? 'HR oversight' : 'Management review',
+      `${evaluation.employeeName} · ${criterion.name} · ${criterion.score ?? '—'} → ${score} · ${reason.trim()}`,
+      'warning'
+    );
+    return null;
+  };
+
+  const startManagementReview: AppState['startManagementReview'] = (evaluationId) => {
+    if (!can('approve')) return 'Only Management can start review.';
+    const evaluation = evaluationById(evaluationId);
+    if (!evaluation) return 'Evaluation not found.';
+    if (evaluation.status !== 'all-completed') return 'All evaluator groups must submit before Management Review.';
+    updateEvaluation(evaluationId, (current) => ({ ...current, status: 'management-review', updatedAt: new Date().toISOString() }));
+    logAction('Started Management Review', 'Management review', evaluation.employeeName);
+    return null;
+  };
+
+  const approveEvaluation: AppState['approveEvaluation'] = (evaluationId, discretionaryBonus) => {
+    if (!can('approve')) return 'Only Management can approve evaluations.';
+    const evaluation = evaluationById(evaluationId);
+    if (!evaluation) return 'Evaluation not found.';
+    if (evaluation.status !== 'all-completed' && evaluation.status !== 'management-review') {
+      return 'The evaluation is not ready for final approval.';
+    }
+    if (!allRequiredSubmitted(evaluation)) return 'All evaluator groups must submit before approval.';
+    if (discretionaryBonus !== null && (!Number.isFinite(discretionaryBonus) || discretionaryBonus < 0)) {
+      return 'Enter a valid additional bonus amount.';
+    }
+    const marks = finalMarks(evaluation);
+    const finalScore = scorePercentage(marks, evaluation.totalMarks);
+    const band = bandFor(bands, finalScore);
+    const now = new Date().toISOString();
+    updateEvaluation(evaluationId, (current) => ({
+      ...current,
+      status: 'approved',
+      finalMarks: marks,
+      finalScore,
+      bandId: band?.id ?? null,
+      discretionaryBonus,
+      approvedById: me.id,
+      approvedAt: now,
+      updatedAt: now
+    }));
+    logAction('Approved KPI evaluation', 'Management review', `${evaluation.employeeName} · ${finalScore ?? '—'}`, 'critical');
+    notify({
+      type: 'result',
+      title: `${evaluation.templateName} approved`,
+      body: `${evaluation.employeeName}'s KPI result has received final approval.`,
+      employeeId: evaluation.employeeId
+    });
+    return null;
+  };
+
+  const createCycle: AppState['createCycle'] = (half, year, evaluationStartDate, submissionDeadline) => {
+    if (!can('manage')) return 'Only HR can manage cycles.';
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) return 'Enter a valid year.';
+    if (!evaluationStartDate || !submissionDeadline) return 'Enter the evaluation start date and submission deadline.';
+    if (evaluationStartDate > submissionDeadline) return 'The submission deadline must be after the evaluation start date.';
+    if (cycles.some((cycle) => cycle.half === half && cycle.year === year)) return `${half} ${year} already exists.`;
+    const cycle: EvaluationCycle = {
+      id: uid('cy'),
+      name: `${half} ${year}`,
+      half,
+      year,
+      startDate: half === 'H1' ? `${year}-01-01` : `${year}-07-01`,
+      endDate: half === 'H1' ? `${year}-06-30` : `${year}-12-31`,
+      evaluationStartDate,
+      submissionDeadline,
+      status: 'draft'
+    };
+    setCycles((prev) => [...prev, cycle]);
+    logAction('Created evaluation period', 'Cycles', cycle.name);
+    return null;
+  };
+
+  const activateCycle: AppState['activateCycle'] = (cycleId) => {
+    if (!can('manage')) return 'Only HR can manage cycles.';
+    const cycle = cycles.find((item) => item.id === cycleId);
+    if (!cycle || cycle.status !== 'draft') return 'Only a draft period can be activated.';
+    if (activeCycle) return `Close ${activeCycle.name} before opening another period.`;
+    setCycles((prev) => prev.map((item) => item.id === cycleId ? { ...item, status: 'active' } : item));
+    logAction('Activated evaluation period', 'Cycles', cycle.name);
+    notify({
+      type: 'cycle',
+      title: `${cycle.name} is open for KPI evaluation`,
+      body: 'Assigned evaluators can now score their criteria.',
+      employeeId: null
+    });
+    return null;
+  };
+
+  const closeCycle: AppState['closeCycle'] = (cycleId) => {
+    if (!can('manage')) return 'Only HR can manage cycles.';
+    const cycle = cycles.find((item) => item.id === cycleId);
+    if (!cycle || cycle.status !== 'active') return 'Only the active period can be closed.';
+    const periodEvaluations = kpiEvaluations.filter((evaluation) => evaluation.cycleId === cycleId);
+    const eligible = employees.filter((employee) => eligibleForCycle(employee, cycle));
+    if (periodEvaluations.length < eligible.length) return 'Every eligible employee needs an assigned KPI evaluation before closing.';
+    if (periodEvaluations.some((evaluation) => evaluation.status !== 'approved')) {
+      return 'Every assigned evaluation must receive final approval before the period closes.';
+    }
+    const closedAt = new Date().toISOString();
+    setKpiEvaluations((prev) => prev.map((evaluation) =>
+    evaluation.cycleId === cycleId ? { ...evaluation, status: 'closed', updatedAt: closedAt } : evaluation
+    ));
+    setCycles((prev) => prev.map((item) => item.id === cycleId ? { ...item, status: 'closed', closedAt } : item));
+    logAction('Closed evaluation period', 'Cycles', `${cycle.name} · results published`, 'critical');
+    notify({
+      type: 'result',
+      title: `${cycle.name} results published`,
+      body: 'Approved KPI results are available under My Results and Reports.',
+      employeeId: null
+    });
+    return null;
   };
 
   const resetData = () => {
@@ -332,168 +705,22 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     setRoles(fresh.roles);
     setAssignments(fresh.assignments);
     setCycles(fresh.cycles);
-    setEvaluations(fresh.evaluations);
+    setCriteria(fresh.criteria);
+    setTemplates(fresh.templates);
+    setKpiEvaluations(fresh.kpiEvaluations);
     setBands(fresh.bands);
-    setSummaries(fresh.summaries);
     setAuditLogs(fresh.auditLogs);
     setNotifications(fresh.notifications);
     setBranding(fresh.branding);
   };
-
-  const validate = (input: EvaluationInput, requireComment: boolean) => {
-    if (!isValidScore(input.score)) return 'Enter a score between 0 and 100.';
-    if (requireComment && !input.comment.trim()) return 'A comment is required.';
-    return null;
-  };
-
-  const saveEvaluation: AppState['saveEvaluation'] = (evaluateeId, input, submit) => {
-    if (!activeCycle) return 'There is no active cycle.';
-    const grant = scoringGrant(access, me.id, employeeById(evaluateeId));
-    if (!grant) return 'You are not allowed to score this employee.';
-    const invalid = validate(input, submit);
-    if (invalid) return invalid;
-
-    const existing = evaluations.find(
-      (e) =>
-      e.cycleId === activeCycle.id && e.evaluateeId === evaluateeId && e.evaluatorId === me.id
-    );
-    if (existing && !canEditEvaluation(access, me.id, existing, activeCycle)) {
-      return 'This entry is final and can no longer be changed.';
-    }
-
-    const now = new Date().toISOString();
-    const comment = input.comment.trim();
-    const status = submit || existing?.status === 'submitted' ? 'submitted' : 'draft';
-    const next: Evaluation = {
-      id: existing?.id ?? uid('ev'),
-      cycleId: activeCycle.id,
-      evaluateeId,
-      evaluatorId: me.id,
-      roleId: existing?.roleId ?? grant.role.id,
-      score: input.score,
-      isDeduction: input.isDeduction,
-      comment,
-      commentDate: existing && existing.comment === comment ? existing.commentDate : now,
-      lastModified: now,
-      status
-    };
-    setEvaluations((prev) =>
-    existing ? prev.map((e) => e.id === existing.id ? next : e) : [next, ...prev]
-    );
-    logAction(
-      status === 'draft' ? 'Saved draft evaluation' : existing?.status === 'submitted' ? 'Updated evaluation' : 'Submitted evaluation',
-      'Evaluations',
-      `${activeCycle.name} · ${nameOf(evaluateeId)}`
-    );
-    return null;
-  };
-
-  const reviseEvaluation: AppState['reviseEvaluation'] = (evaluationId, input, reason) => {
-    const existing = evaluations.find((e) => e.id === evaluationId);
-    if (!existing) return 'Entry not found.';
-    const cycle = cycles.find((c) => c.id === existing.cycleId);
-    if (existing.evaluatorId === me.id || !canEditEvaluation(access, me.id, existing, cycle)) {
-      return 'You are not allowed to revise this entry.';
-    }
-    const invalid = validate(input, true);
-    if (invalid) return invalid;
-    if (!reason.trim()) return 'A reason is required when revising another evaluator’s entry.';
-
-    const now = new Date().toISOString();
-    const comment = input.comment.trim();
-    setEvaluations((prev) =>
-    prev.map((e) =>
-    e.id === evaluationId ?
-    {
-      ...e,
-      score: input.score,
-      isDeduction: input.isDeduction,
-      comment,
-      commentDate: e.comment === comment ? e.commentDate : now,
-      lastModified: now,
-      revisedById: me.id
-    } :
-    e
-    )
-    );
-    logAction(
-      'Revised evaluation',
-      'Evaluations',
-      `${cycle?.name} · ${nameOf(existing.evaluateeId)} (entry by ${nameOf(existing.evaluatorId)}) · ${existing.score} → ${input.score} · Reason: ${reason.trim()}`,
-      'warning'
-    );
-    return null;
-  };
-
-  const createCycle: AppState['createCycle'] = (half, year) => {
-    if (!can('manage')) return 'Only HR can manage cycles.';
-    if (!Number.isInteger(year) || year < 2000 || year > 2100) return 'Enter a valid year.';
-    if (cycles.some((c) => c.half === half && c.year === year)) return `${half} ${year} already exists.`;
-    const cycle: EvaluationCycle = {
-      id: uid('cy'),
-      name: `${half} ${year}`,
-      half,
-      year,
-      startDate: half === 'H1' ? `${year}-01-01` : `${year}-07-01`,
-      endDate: half === 'H1' ? `${year}-06-30` : `${year}-12-31`,
-      status: 'upcoming'
-    };
-    setCycles((prev) => [...prev, cycle]);
-    logAction('Created cycle', 'Cycles', cycle.name);
-    return null;
-  };
-
-  const activateCycle: AppState['activateCycle'] = (cycleId) => {
-    if (!can('manage')) return 'Only HR can manage cycles.';
-    const cycle = cycles.find((c) => c.id === cycleId);
-    if (!cycle || cycle.status !== 'upcoming') return 'Only an upcoming cycle can be opened.';
-    if (activeCycle) return `Close ${activeCycle.name} before opening another cycle.`;
-    setCycles((prev) => prev.map((c) => c.id === cycleId ? { ...c, status: 'active' } : c));
-    logAction('Activated cycle', 'Cycles', cycle.name);
-    notify({
-      type: 'cycle',
-      title: `${cycle.name} is open for scoring`,
-      body: 'The evaluation cycle is active. Scores and comments can be entered until HR closes the cycle.',
-      employeeId: null
-    });
-    return null;
-  };
-
-  const closeCycle: AppState['closeCycle'] = (cycleId) => {
-    if (!can('manage')) return 'Only HR can manage cycles.';
-    const cycle = cycles.find((c) => c.id === cycleId);
-    if (!cycle || cycle.status !== 'active') return 'Only the active cycle can be closed.';
-    const closedAt = new Date().toISOString();
-    const published = employees.
-    filter((e) => !e.external && e.status === 'active').
-    map((e) => summarise(cycleId, e.id, evaluations, bands));
-    setSummaries((prev) => [...prev.filter((s) => s.cycleId !== cycleId), ...published]);
-    setCycles((prev) =>
-    prev.map((c) => c.id === cycleId ? { ...c, status: 'closed', closedAt } : c)
-    );
-    logAction('Closed cycle', 'Cycles', `${cycle.name} · results published`, 'critical');
-    notify({
-      type: 'result',
-      title: `${cycle.name} results published`,
-      body: `Your final score and comments for ${cycle.name} are available under My Results.`,
-      employeeId: null
-    });
-    return null;
-  };
-
-  const summaryFor: AppState['summaryFor'] = (cycleId, employeeId) =>
-  summaries.find((s) => s.cycleId === cycleId && s.employeeId === employeeId) ??
-  summarise(cycleId, employeeId, evaluations, bands);
 
   const value: AppState = {
     authenticated,
     me,
     login: (email) => {
       const match = employees.find(
-        (e) => e.status === 'active' && e.email.toLowerCase() === email.trim().toLowerCase()
+        (employee) => employee.status === 'active' && employee.email.toLowerCase() === email.trim().toLowerCase()
       );
-      /* Demo mode: a recognised employee email signs in as that person; any other
-         email signs in as the default account, like the original prototype. */
       setCurrentUserId(match?.id ?? employees[0].id);
       setAuthenticated(true);
       return true;
@@ -501,7 +728,7 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     logout: () => setAuthenticated(false),
     viewAs: setCurrentUserId,
     theme,
-    toggleTheme: () => setTheme((t) => t === 'light' ? 'dark' : 'light'),
+    toggleTheme: () => setTheme((current) => current === 'light' ? 'dark' : 'light'),
     branches,
     teams,
     ranks,
@@ -510,10 +737,12 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     roles,
     assignments,
     cycles,
-    evaluations,
+    criteria,
+    templates,
+    kpiEvaluations,
     bands,
     auditLogs,
-    notifications: allNotifications.filter((n) => n.employeeId === null || n.employeeId === me.id),
+    notifications: allNotifications.filter((notification) => notification.employeeId === null || notification.employeeId === me.id),
     branding,
     setBranches,
     setTeams,
@@ -522,33 +751,43 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     setEmployees,
     setRoles,
     setAssignments,
+    setCriteria,
+    setTemplates,
     setBands,
     setBranding,
     access,
     can,
     activeCycle,
-    scorable: activeCycle ? scorableEmployees(access, me.id) : [],
-    saveEvaluation,
-    reviseEvaluation,
+    myKpiEvaluations: kpiEvaluations.filter((evaluation) => criteriaForEvaluator(evaluation, me.id).length > 0),
+    assignEvaluation,
+    removeEvaluation,
+    saveEvaluatorWork,
+    correctCriterionScore,
+    startManagementReview,
+    approveEvaluation,
     createCycle,
     activateCycle,
     closeCycle,
-    summaryFor,
+    employeeEligible: eligibleForCycle,
     notify,
     markNotificationsRead: () =>
     setNotifications((prev) =>
-    prev.map((n) => n.employeeId === null || n.employeeId === me.id ? { ...n, read: true } : n)
+    prev.map((notification) => notification.employeeId === null || notification.employeeId === me.id ? { ...notification, read: true } : notification)
     ),
     logAction,
     resetData,
     employeeById,
     nameOf,
-    teamById: (id) => teams.find((t) => t.id === id),
-    branchById: (id) => branches.find((b) => b.id === id),
-    rankById: (id) => ranks.find((r) => r.id === id),
-    positionById: (id) => positions.find((p) => p.id === id),
-    roleById: (id) => roles.find((r) => r.id === id),
-    bandById: (id) => bands.find((b) => b.id === id),
+    teamById: (id) => teams.find((team) => team.id === id),
+    branchById: (id) => branches.find((branch) => branch.id === id),
+    rankById: (id) => ranks.find((rank) => rank.id === id),
+    positionById: (id) => positions.find((position) => position.id === id),
+    roleById: (id) => roles.find((role) => role.id === id),
+    bandById: (id) => bands.find((band) => band.id === id),
+    evaluationById,
+    criterionById: (id) => criteria.find((criterion) => criterion.id === id),
+    templateById: (id) => templates.find((template) => template.id === id),
+    evaluatorOptionsFor,
     toasts,
     pushToast,
     dismissToast

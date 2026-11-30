@@ -9,10 +9,10 @@ import type { Employee } from '../../lib/types';
 import { download, fullName, parseCsv, toCsv, uid } from '../../lib/utils';
 import { removeById, upsert } from './shared';
 
-const IMPORT_HEADERS = ['employee_code', 'first_name', 'last_name', 'email', 'team', 'rank', 'position', 'hire_date'];
+const IMPORT_HEADERS = ['employee_code', 'first_name', 'last_name', 'email', 'team', 'rank', 'position', 'hire_date', 'contract_end_date'];
 const IMPORT_SAMPLE =
-`employee_code,first_name,last_name,email,team,rank,position,hire_date
-OCNG-040,Panadda,Yimyam,panadda.y@onecloudnextgen.com,Sales,Junior,Sales Officer,2024-02-19`;
+`employee_code,first_name,last_name,email,team,rank,position,hire_date,contract_end_date
+OCNG-040,Panadda,Yimyam,panadda.y@onecloudnextgen.com,Sales,Rank 1,Sales Officer,2024-02-19,2027-02-19`;
 
 interface ImportRow {
   row: number;
@@ -27,7 +27,7 @@ export function EmployeesTab() {
     ranks,
     positions,
     assignments,
-    evaluations,
+    kpiEvaluations,
     setEmployees,
     teamById,
     rankById,
@@ -95,6 +95,7 @@ export function EmployeesTab() {
       if (!rank) errors.push(`unknown rank "${get('rank')}"`);
       if (!position) errors.push(`unknown position "${get('position')}"`);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(get('hire_date'))) errors.push('hire_date must be YYYY-MM-DD');
+      if (get('contract_end_date') && !/^\d{4}-\d{2}-\d{2}$/.test(get('contract_end_date'))) errors.push('contract_end_date must be YYYY-MM-DD');
       seenCodes.add(code.toLowerCase());
       seenEmails.add(email.toLowerCase());
       return {
@@ -111,6 +112,7 @@ export function EmployeesTab() {
           teamId: team?.id ?? null,
           branchId: team?.branchId ?? null,
           hireDate: get('hire_date'),
+          contractEndDate: get('contract_end_date') || null,
           status: 'active',
           external: false
         }
@@ -139,6 +141,7 @@ export function EmployeesTab() {
       rank: rankById(e.rankId)?.name ?? '',
       position: positionById(e.positionId)?.title ?? '',
       hire_date: e.hireDate,
+      contract_end_date: e.contractEndDate ?? '',
       status: e.status
     }));
     download('employees.csv', toCsv(rows));
@@ -170,6 +173,7 @@ export function EmployeesTab() {
           teamId: teams[0]?.id ?? null,
           branchId: teams[0]?.branchId ?? null,
           hireDate: new Date().toISOString().slice(0, 10),
+          contractEndDate: null,
           status: 'active',
           external: false
         })}
@@ -195,6 +199,7 @@ export function EmployeesTab() {
         { key: 'team', header: 'Team', sortable: true, value: (e) => teamById(e.teamId)?.name ?? '' },
         { key: 'rank', header: 'Rank', sortable: true, value: (e) => rankById(e.rankId)?.name ?? '' },
         { key: 'position', header: 'Position', sortable: true, value: (e) => positionById(e.positionId)?.title ?? '' },
+        { key: 'contract', header: 'Contract end', sortable: true, value: (e) => e.contractEndDate ?? '' },
         {
           key: 'roles',
           header: 'Roles',
@@ -210,7 +215,8 @@ export function EmployeesTab() {
         }
         fields={[
         { key: 'employeeCode', label: 'Employee code' },
-        { key: 'hireDate', label: 'Hire date', type: 'date' },
+        { key: 'hireDate', label: 'Join date', type: 'date' },
+        { key: 'contractEndDate', label: 'Contract end date', type: 'date' },
         { key: 'firstName', label: 'First name' },
         { key: 'lastName', label: 'Last name' },
         { key: 'email', label: 'Email', type: 'email', wide: true },
@@ -239,7 +245,7 @@ export function EmployeesTab() {
           if (emailTaken(employee.email, employee.id)) return 'This email is already used.';
           let cleaned: Employee = { ...employee, employeeCode: employee.employeeCode.trim(), firstName: employee.firstName.trim(), lastName: employee.lastName.trim(), email: employee.email.trim() };
           if (cleaned.external) {
-            cleaned = { ...cleaned, teamId: null, branchId: null, rankId: null, positionId: null };
+            cleaned = { ...cleaned, teamId: null, branchId: null, rankId: null, positionId: null, contractEndDate: null };
           } else {
             const team = teamById(cleaned.teamId);
             if (!team) return 'Choose a team (or mark the person as external).';
@@ -250,7 +256,7 @@ export function EmployeesTab() {
           return null;
         }}
         onDelete={(employee) => {
-          if (evaluations.some((ev) => ev.evaluatorId === employee.id || ev.evaluateeId === employee.id)) {
+          if (kpiEvaluations.some((evaluation) => evaluation.employeeId === employee.id || evaluation.criteria.some((criterion) => criterion.evaluatorId === employee.id))) {
             return 'This employee already has evaluation records — deactivate them instead of deleting.';
           }
           if (assignments.some((a) => a.employeeId === employee.id)) return 'Remove their role assignments first.';

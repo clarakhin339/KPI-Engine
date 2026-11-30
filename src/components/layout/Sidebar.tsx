@@ -28,27 +28,22 @@ interface NavGroup {
 }
 
 export function Sidebar({ open, onClose }: {open: boolean;onClose: () => void;}) {
-  const { me, can, access, scorable, evaluations, activeCycle, notifications, branding } = useApp();
+  const { me, can, access, myKpiEvaluations, activeCycle, notifications, branding } = useApp();
 
-  const remaining = activeCycle ?
-  scorable.filter(
-    (e) =>
-    !evaluations.some(
-      (ev) =>
-      ev.cycleId === activeCycle.id &&
-      ev.evaluateeId === e.id &&
-      ev.evaluatorId === me.id &&
-      ev.status === 'submitted'
+  const remaining = myKpiEvaluations.filter(
+    (evaluation) =>
+    evaluation.cycleId === activeCycle?.id &&
+    evaluation.criteria.some(
+      (criterion) => criterion.evaluatorId === me.id && criterion.status !== 'submitted'
     )
-  ).length :
-  0;
+  ).length;
   const unread = notifications.filter((n) => !n.read).length;
 
   const groups: NavGroup[] = [
   {
     label: 'My work',
     items: [
-    { to: '/', label: 'Dashboard', icon: <LayoutDashboardIcon size={15} />, show: !me.external && (can('score') || can('manage')) },
+    { to: '/', label: 'Dashboard', icon: <LayoutDashboardIcon size={15} />, show: !me.external && (can('score') || can('manage') || can('approve')) },
     { to: '/score', label: scoringLabel(access, me), icon: <ClipboardCheckIcon size={15} />, badge: remaining, show: can('score') },
     { to: '/my-results', label: 'My results', icon: <TrophyIcon size={15} />, show: !me.external },
     { to: '/notifications', label: 'Notifications', icon: <BellIcon size={15} />, badge: unread, show: true }]
@@ -58,7 +53,7 @@ export function Sidebar({ open, onClose }: {open: boolean;onClose: () => void;})
     label: 'HR & management',
     items: [
     { to: '/cycles', label: 'Cycles', icon: <CalendarRangeIcon size={15} />, show: can('manage') },
-    { to: '/reports', label: 'Reports', icon: <FileBarChartIcon size={15} />, show: can('view_reports') },
+    { to: '/reports', label: 'Reports', icon: <FileBarChartIcon size={15} />, show: can('view_reports') || can('approve') },
     { to: '/admin', label: 'Admin', icon: <SettingsIcon size={15} />, show: can('manage') }]
 
   }].
@@ -141,7 +136,7 @@ export function Sidebar({ open, onClose }: {open: boolean;onClose: () => void;})
             <p className="mono-label">Current cycle</p>
             <p className="mt-1 text-xs text-fgmuted">
               {activeCycle ?
-              `${activeCycle.name} · scoring open until ${formatDate(activeCycle.endDate)}` :
+              `${activeCycle.name} · scoring open until ${formatDate(activeCycle.submissionDeadline)}` :
               'No cycle is open for scoring'}
             </p>
           </div>

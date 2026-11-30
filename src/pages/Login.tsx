@@ -2,8 +2,6 @@ import React, { useState } from 'react';
 import {
   
   ArrowLeftIcon,
-  KeyRoundIcon,
-  MailCheckIcon,
   ShieldCheckIcon } from
 'lucide-react';
 import { Button } from '../components/ui/Button';
@@ -11,7 +9,7 @@ import { Input } from '../components/ui/Input';
 import { useApp } from '../lib/store';
 const logo = '/1cng.svg';
 
-type Screen = 'login' | 'twofa' | 'forgot' | 'sent' | 'reset';
+type Screen = 'login' | 'twofa';
 
 export function LoginPage() {
   const { login } = useApp();
@@ -105,13 +103,6 @@ export function LoginPage() {
                   
                     Remember this device for 30 days
                   </label>
-                  <button
-                  type="button"
-                  onClick={() => setScreen('forgot')}
-                  className="text-sm text-fg underline underline-offset-2">
-                  
-                    Forgot?
-                  </button>
                 </div>
               </div>
 
@@ -167,52 +158,9 @@ export function LoginPage() {
             </form>
           }
 
-          {screen === 'forgot' &&
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setScreen('sent');
-            }}>
-            
-              <button
-              type="button"
-              onClick={() => setScreen('login')}
-              className="mb-4 flex items-center gap-1 text-sm text-fgmuted hover:text-fg">
-              
-                <ArrowLeftIcon size={14} /> Back to sign in
-              </button>
-              <KeyRoundIcon size={22} className="mb-3 text-fg" />
-              <h1 className="text-2xl font-semibold tracking-tight text-fg">Reset password</h1>
-              <p className="mt-1 text-sm text-fgmuted">
-                We will email a signed, single-use reset link valid for 30 minutes.
-              </p>
-              <div className="mt-6">
-                <Input
-                label="Work email"
-                type="email"
-                value={email}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEmail(e.target.value)} />
-              
-              </div>
-              <Button type="submit" className="mt-6 w-full">
-                Send reset link
-              </Button>
-            </form>
-          }
-
-          {screen === 'sent' &&
-          <div>
-              <MailCheckIcon size={22} className="mb-3 text-positive" />
-              <h1 className="text-2xl font-semibold tracking-tight text-fg">Check your inbox</h1>
-              <p className="mt-1 text-sm text-fgmuted">
-                If an account exists for <span className="font-mono">{email}</span>, a reset link is
-                on its way. Verification also confirms your email address.
-              </p>
-              <Button variant="secondary" className="mt-6 w-full" onClick={() => setScreen('login')}>
-                Back to sign in
-              </Button>
-            </div>
-          }
+          <p className="mt-4 text-center text-xs text-fgmuted">
+            Password resets are handled by HR Admin.
+          </p>
         </div>
       </div>
 

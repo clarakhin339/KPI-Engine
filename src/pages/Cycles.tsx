@@ -1,21 +1,20 @@
 import { useState, type ChangeEvent } from 'react';
 import { LockIcon, PlusIcon } from 'lucide-react';
+import { DataTable, type Column } from '../components/common/DataTable';
 import { PageHeader } from '../components/common/PageHeader';
 import { Panel } from '../components/common/Panel';
-import { DataTable, type Column } from '../components/common/DataTable';
 import { ScoreBar, StatusPill } from '../components/common/StatusPill';
 import { Button } from '../components/ui/Button';
+import { Dialog, DialogContent, DialogFooter, DialogHeader } from '../components/ui/Dialog';
 import { Input } from '../components/ui/Input';
 import { Select } from '../components/ui/Select';
-import { Dialog, DialogContent, DialogFooter, DialogHeader } from '../components/ui/Dialog';
+import { eligibleForCycle } from '../lib/kpi';
 import { useApp } from '../lib/store';
-import { expectedEvaluations } from '../lib/permissions';
 import type { EvaluationCycle } from '../lib/types';
 import { formatDate } from '../lib/utils';
 
 export function CyclesPage() {
-  const { cycles, activeCycle, access, evaluations, createCycle, activateCycle, closeCycle, pushToast } =
-  useApp();
+  const { cycles, activeCycle, employees, kpiEvaluations, createCycle, activateCycle, closeCycle, pushToast } = useApp();
 
   const latest = [...cycles].sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
   const suggestion = !latest ?
@@ -23,63 +22,73 @@ export function CyclesPage() {
   latest.half === 'H1' ?
   { half: 'H2' as const, year: latest.year } :
   { half: 'H1' as const, year: latest.year + 1 };
+  const defaultWindow = (nextHalf: 'H1' | 'H2', nextYear: number) => nextHalf === 'H1' ?
+  { start: `${nextYear}-07-01`, deadline: `${nextYear}-07-07` } :
+  { start: `${nextYear + 1}-01-01`, deadline: `${nextYear + 1}-01-07` };
 
   const [createOpen, setCreateOpen] = useState(false);
   const [closeOpen, setCloseOpen] = useState(false);
   const [half, setHalf] = useState<'H1' | 'H2'>(suggestion.half);
   const [year, setYear] = useState(String(suggestion.year));
+  const [evaluationStartDate, setEvaluationStartDate] = useState(defaultWindow(suggestion.half, suggestion.year).start);
+  const [submissionDeadline, setSubmissionDeadline] = useState(defaultWindow(suggestion.half, suggestion.year).deadline);
   const [error, setError] = useState('');
 
-  const expected = expectedEvaluations(access);
-  const submitted = evaluations.filter((e) => e.cycleId === activeCycle?.id && e.status === 'submitted');
-  const submittedKeys = new Set(submitted.map((e) => `${e.evaluatorId}:${e.evaluateeId}`));
-  const missing = expected.filter((p) => !submittedKeys.has(`${p.evaluatorId}:${p.evaluateeId}`));
-  const unscored = new Set(expected.map((p) => p.evaluateeId));
-  submitted.forEach((e) => unscored.delete(e.evaluateeId));
-  const drafts = evaluations.filter((e) => e.cycleId === activeCycle?.id && e.status === 'draft').length;
+  const periodEvaluations = kpiEvaluations.filter((evaluation) => evaluation.cycleId === activeCycle?.id);
+  const eligible = activeCycle ? employees.filter((employee) => eligibleForCycle(employee, activeCycle)) : [];
+  const assigned = periodEvaluations.length;
+  const approved = periodEvaluations.filter((evaluation) => evaluation.status === 'approved' || evaluation.status === 'closed').length;
+  const unassigned = eligible.length - assigned;
+  const awaitingApproval = periodEvaluations.filter((evaluation) => evaluation.status !== 'approved').length;
 
   const report = (failure: string | null, success: string) =>
   pushToast(failure ? { title: failure, tone: 'danger' } : { title: success, tone: 'success' });
 
   const columns: Column<EvaluationCycle>[] = [
-  { key: 'name', header: 'Cycle', sortable: true, pinned: true, value: (c) => c.name, render: (c) => <span className="font-medium text-fg">{c.name}</span> },
+  { key: 'name', header: 'Period', sortable: true, pinned: true, value: (cycle) => cycle.name, render: (cycle) => <span className="font-medium text-fg">{cycle.name}</span> },
   {
     key: 'period',
-    header: 'Period',
+    header: 'Evaluation period',
     sortable: true,
-    value: (c) => c.startDate,
-    render: (c) =>
+    value: (cycle) => cycle.startDate,
+    render: (cycle) =>
     <span className="whitespace-nowrap text-xs text-fgmuted">
-          {formatDate(c.startDate)} → {formatDate(c.endDate)}
+          {formatDate(cycle.startDate)} → {formatDate(cycle.endDate)}
         </span>
-
   },
-  { key: 'status', header: 'Status', sortable: true, value: (c) => c.status, render: (c) => <StatusPill status={c.status} /> },
+  {
+    key: 'window',
+    header: 'Submission window',
+    value: (cycle) => cycle.evaluationStartDate,
+    render: (cycle) =>
+    <span className="whitespace-nowrap text-xs text-fgmuted">
+          {formatDate(cycle.evaluationStartDate)} → {formatDate(cycle.submissionDeadline)}
+        </span>
+  },
+  { key: 'status', header: 'Status', sortable: true, value: (cycle) => cycle.status, render: (cycle) => <StatusPill status={cycle.status} /> },
   {
     key: 'closed',
-    header: 'Results published',
-    value: (c) => c.closedAt ?? '',
-    render: (c) =>
-    c.closedAt ?
+    header: 'Closed',
+    value: (cycle) => cycle.closedAt ?? '',
+    render: (cycle) =>
+    cycle.closedAt ?
     <span className="flex items-center gap-1 whitespace-nowrap text-sm text-fgmuted">
-          <LockIcon size={11} /> {formatDate(c.closedAt)}
+          <LockIcon size={11} /> {formatDate(cycle.closedAt)}
         </span> :
-
     <span className="text-fgsubtle">—</span>
-
   },
   {
     key: 'action',
     header: '',
     align: 'right',
-    render: (c) =>
-    c.status === 'upcoming' ?
-    <Button size="small" variant="secondary" onClick={() => report(activateCycle(c.id), `${c.name} is open for scoring`)}>
-          Open for scoring
+    render: (cycle) =>
+    cycle.status === 'draft' ?
+    <Button size="small" variant="secondary" onClick={() => report(activateCycle(cycle.id), `${cycle.name} is open for evaluation`)}>
+          Activate
         </Button> :
-    c.status === 'active' ?
+    cycle.status === 'active' ?
     <Button size="small" variant="destructive" onClick={() => setCloseOpen(true)}>
-          Close cycle
+          Close period
         </Button> :
     null
   }];
@@ -89,8 +98,8 @@ export function CyclesPage() {
     <>
       <PageHeader
         breadcrumb={['HR & management', 'Cycles']}
-        title="Evaluation cycles"
-        description="One cycle every six months. Only one cycle is open at a time; closing it locks every score and publishes the results."
+        title="Evaluation periods"
+        description="H1 and H2 periods define the work window and the scoring submission window. Employees are eligible after at least four months in the period."
         actions={
         <Button
           size="small"
@@ -98,49 +107,44 @@ export function CyclesPage() {
           onClick={() => {
             setHalf(suggestion.half);
             setYear(String(suggestion.year));
+            setEvaluationStartDate(defaultWindow(suggestion.half, suggestion.year).start);
+            setSubmissionDeadline(defaultWindow(suggestion.half, suggestion.year).deadline);
             setError('');
             setCreateOpen(true);
           }}>
-          
-            New cycle
+            New period
           </Button>
         } />
-      
 
       {activeCycle &&
       <Panel
-        title={`Active cycle · ${activeCycle.name}`}
-        description={`${formatDate(activeCycle.startDate)} → ${formatDate(activeCycle.endDate)}`}
+        title={`Active period · ${activeCycle.name}`}
+        description={`Evaluation window ${formatDate(activeCycle.evaluationStartDate)} → ${formatDate(activeCycle.submissionDeadline)}`}
         className="mb-4"
         actions={
         <Button size="small" variant="destructive" onClick={() => setCloseOpen(true)}>
-              Close cycle
+              Close period
             </Button>
         }>
-        
           <div className="mb-1 flex items-center justify-between">
-            <span className="mono-label">Evaluations submitted</span>
-            <span className="font-mono text-xs text-fgmuted">
-              {expected.length - missing.length} / {expected.length}
-            </span>
+            <span className="mono-label">Final approvals</span>
+            <span className="font-mono text-xs text-fgmuted">{approved} / {assigned}</span>
           </div>
-          <ScoreBar value={expected.length - missing.length} max={Math.max(1, expected.length)} tone="info" showValue={false} />
+          <ScoreBar value={approved} max={Math.max(1, assigned)} tone="info" showValue={false} />
         </Panel>
       }
 
       <DataTable
         columns={columns}
         rows={[...cycles].sort((a, b) => b.startDate.localeCompare(a.startDate))}
-        rowKey={(c) => c.id}
+        rowKey={(cycle) => cycle.id}
         searchable={false} />
-      
 
       <Dialog isOpen={createOpen} onClose={() => setCreateOpen(false)} size="md">
         <DialogHeader>
-          <h2 className="text-base font-semibold text-fg">New evaluation cycle</h2>
+          <h2 className="text-base font-semibold text-fg">New evaluation period</h2>
           <p className="text-xs text-fgmuted">
-            H1 runs 1 Jan – 30 Jun, H2 runs 1 Jul – 31 Dec. The cycle starts as upcoming until you
-            open it for scoring.
+            H1 runs 1 Jan – 30 Jun. H2 runs 1 Jul – 31 Dec. Set the separate submission window.
           </p>
         </DialogHeader>
         <DialogContent>
@@ -149,22 +153,26 @@ export function CyclesPage() {
               label="Half"
               options={[
               { value: 'H1', label: 'H1 (Jan – Jun)' },
-              { value: 'H2', label: 'H2 (Jul – Dec)' }]
-              }
+              { value: 'H2', label: 'H2 (Jul – Dec)' }]}
               value={half}
-              onChange={(v: unknown) => setHalf(v as 'H1' | 'H2')} />
-            
-            <Input label="Year" type="number" value={year} onChange={(e: ChangeEvent<HTMLInputElement>) => setYear(e.target.value)} />
+              onChange={(value: unknown) => {
+                const nextHalf = value as 'H1' | 'H2';
+                setHalf(nextHalf);
+                const next = defaultWindow(nextHalf, Number(year));
+                setEvaluationStartDate(next.start);
+                setSubmissionDeadline(next.deadline);
+              }} />
+            <Input label="Year" type="number" value={year} onChange={(event: ChangeEvent<HTMLInputElement>) => setYear(event.target.value)} />
+            <Input label="Evaluation start" type="date" value={evaluationStartDate} onChange={(event: ChangeEvent<HTMLInputElement>) => setEvaluationStartDate(event.target.value)} />
+            <Input label="Submission deadline" type="date" value={submissionDeadline} onChange={(event: ChangeEvent<HTMLInputElement>) => setSubmissionDeadline(event.target.value)} />
           </div>
           {error && <p className="mt-3 text-sm text-danger">{error}</p>}
         </DialogContent>
         <DialogFooter>
-          <Button variant="secondary" onClick={() => setCreateOpen(false)}>
-            Cancel
-          </Button>
+          <Button variant="secondary" onClick={() => setCreateOpen(false)}>Cancel</Button>
           <Button
             onClick={() => {
-              const failure = createCycle(half, Number(year));
+              const failure = createCycle(half, Number(year), evaluationStartDate, submissionDeadline);
               if (failure) {
                 setError(failure);
                 return;
@@ -172,8 +180,7 @@ export function CyclesPage() {
               pushToast({ title: `${half} ${year} created`, tone: 'success' });
               setCreateOpen(false);
             }}>
-            
-            Create cycle
+            Create period
           </Button>
         </DialogFooter>
       </Dialog>
@@ -184,36 +191,29 @@ export function CyclesPage() {
         </DialogHeader>
         <DialogContent>
           <p className="text-sm text-fg">
-            Closing locks every evaluation, calculates final scores and publishes results to
-            employees and management. This cannot be undone.
+            Closing publishes only evaluations that have already received Management Final Approval.
+            The period itself is then closed and locked.
           </p>
           <ul className="mt-3 space-y-1.5 text-sm">
-            <li className={missing.length > 0 ? 'text-danger' : 'text-fgmuted'}>
-              {missing.length} expected evaluation{missing.length === 1 ? ' has' : 's have'} not been submitted
+            <li className={unassigned > 0 ? 'text-danger' : 'text-fgmuted'}>
+              {unassigned} eligible employee{unassigned === 1 ? '' : 's'} still need a KPI evaluation
             </li>
-            <li className={unscored.size > 0 ? 'text-danger' : 'text-fgmuted'}>
-              {unscored.size} employee{unscored.size === 1 ? '' : 's'} would be published without any score
-            </li>
-            <li className="text-fgmuted">
-              {drafts} draft{drafts === 1 ? '' : 's'} will be discarded from the results
+            <li className={awaitingApproval > 0 ? 'text-danger' : 'text-fgmuted'}>
+              {awaitingApproval} assigned evaluation{awaitingApproval === 1 ? ' is' : 's are'} waiting for final approval
             </li>
           </ul>
         </DialogContent>
         <DialogFooter>
-          <Button variant="secondary" onClick={() => setCloseOpen(false)}>
-            Keep open
-          </Button>
+          <Button variant="secondary" onClick={() => setCloseOpen(false)}>Keep open</Button>
           <Button
             variant="destructive"
             onClick={() => {
               if (activeCycle) report(closeCycle(activeCycle.id), `${activeCycle.name} closed · results published`);
               setCloseOpen(false);
             }}>
-            
-            Close cycle & publish
+            Close period
           </Button>
         </DialogFooter>
       </Dialog>
     </>);
-
 }

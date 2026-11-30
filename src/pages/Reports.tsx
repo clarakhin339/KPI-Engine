@@ -1,111 +1,121 @@
-import { useState } from 'react';
-import { DownloadIcon } from 'lucide-react';
+import { useState, type ChangeEvent } from 'react';
+import { DownloadIcon, ShieldCheckIcon } from 'lucide-react';
+import { DataTable, type Column } from '../components/common/DataTable';
+import { Drawer } from '../components/common/Drawer';
 import { PageHeader } from '../components/common/PageHeader';
 import { StatCard } from '../components/common/StatCard';
-import { DataTable, type Column } from '../components/common/DataTable';
 import { StatusPill } from '../components/common/StatusPill';
 import { Button } from '../components/ui/Button';
+import { Input } from '../components/ui/Input';
 import { Select } from '../components/ui/Select';
+import { EntryCard } from '../components/evaluation/EntryCard';
+import { ScoreFields, toForm, toInput, type ScoreForm } from '../components/evaluation/ScoreFields';
+import {
+  allRequiredSubmitted,
+  criteriaForGroup,
+  evaluatorGroupLabel,
+  evaluatorGroupStatus,
+  REQUIRED_EVALUATOR_GROUPS,
+  scorePercentage
+} from '../lib/kpi';
 import { useApp } from '../lib/store';
-import type { Employee, ReviewSummary, ScoreBand } from '../lib/types';
-import { download, fullName, toCsv } from '../lib/utils';
+import type { EmployeeKpiEvaluation, EvaluatorGroup, ScoreBand } from '../lib/types';
+import { download, formatDateTime, toCsv } from '../lib/utils';
 
 interface Row {
-  employee: Employee;
-  summary: ReviewSummary;
+  evaluation: EmployeeKpiEvaluation;
   band: ScoreBand | undefined;
-  byRole: Record<string, number | null>;
+  groupScores: Record<EvaluatorGroup, string>;
 }
 
 export function ReportsPage() {
   const {
     cycles,
-    employees,
-    evaluations,
-    roles,
+    kpiEvaluations,
     branches,
     teams,
     bands,
-    summaryFor,
     bandById,
-    branchById,
-    teamById,
-    rankById,
+    nameOf,
+    can,
+    startManagementReview,
+    approveEvaluation,
+    correctCriterionScore,
     pushToast,
     logAction
   } = useApp();
 
-  const reportable = cycles.
-  filter((c) => c.status !== 'upcoming').
-  sort((a, b) => b.startDate.localeCompare(a.startDate));
-  const [cycleId, setCycleId] = useState(
-    (reportable.find((c) => c.status === 'closed') ?? reportable[0])?.id ?? ''
-  );
+  const reportable = cycles.filter((cycle) => cycle.status !== 'draft').sort((a, b) => b.startDate.localeCompare(a.startDate));
+  const [cycleId, setCycleId] = useState((reportable.find((cycle) => cycle.status === 'active') ?? reportable[0])?.id ?? '');
   const [branchFilter, setBranchFilter] = useState('all');
   const [teamFilter, setTeamFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [bandFilter, setBandFilter] = useState('all');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const cycle = reportable.find((c) => c.id === cycleId);
-  const scoringRoles = roles.filter((r) => r.capabilities.includes('score'));
-
-  const allRows: Row[] = !cycle ?
-  [] :
-  employees.
-  filter((e) => !e.external && e.hireDate <= cycle.endDate).
-  map((employee) => {
-    const summary = summaryFor(cycle.id, employee.id);
-    const entries = evaluations.filter(
-      (e) => e.cycleId === cycle.id && e.evaluateeId === employee.id && e.status === 'submitted'
-    );
-    const byRole = Object.fromEntries(
-      scoringRoles.map((role) => {
-        const scores = entries.filter((e) => e.roleId === role.id).map((e) => e.score);
-        return [
-        role.id,
-        scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length * 10) / 10 : null];
-
-      })
-    );
-    return { employee, summary, band: bandById(summary.bandId), byRole };
-  }).
-  filter((r) => r.employee.status === 'active' || r.summary.evaluationCount > 0);
-
+  const cycle = reportable.find((item) => item.id === cycleId);
+  const allRows: Row[] = kpiEvaluations.
+  filter((evaluation) => evaluation.cycleId === cycleId).
+  map((evaluation) => {
+    const marks = evaluation.criteria.reduce((sum, criterion) => sum + (criterion.score ?? 0), 0);
+    const allScored = evaluation.criteria.every((criterion) => criterion.score !== null);
+    const provisionalScore = evaluation.finalScore ?? (allScored ? scorePercentage(marks, evaluation.totalMarks) : null);
+    const band = bandById(evaluation.bandId) ?? (provisionalScore === null ? undefined : bands.find((item) => provisionalScore >= item.minScore));
+    return {
+      evaluation,
+      band,
+      groupScores: Object.fromEntries(REQUIRED_EVALUATOR_GROUPS.map((group) => {
+        const criteria = criteriaForGroup(evaluation, group);
+        const score = criteria.every((criterion) => criterion.score !== null) ?
+        criteria.reduce((sum, criterion) => sum + (criterion.score ?? 0), 0) :
+        null;
+        const max = criteria.reduce((sum, criterion) => sum + criterion.maxMarks, 0);
+        return [group, `${score ?? '—'} / ${max}`];
+      })) as Record<EvaluatorGroup, string>
+    };
+  });
   const rows = allRows.filter(
-    (r) =>
-    (branchFilter === 'all' || r.employee.branchId === branchFilter) && (
-    teamFilter === 'all' || r.employee.teamId === teamFilter) && (
-    bandFilter === 'all' || (bandFilter === 'none' ? !r.band : r.band?.id === bandFilter))
+    (row) =>
+    (branchFilter === 'all' || row.evaluation.branchId === branchFilter) &&
+    (teamFilter === 'all' || row.evaluation.teamId === teamFilter) &&
+    (statusFilter === 'all' || row.evaluation.status === statusFilter) &&
+    (bandFilter === 'all' || (bandFilter === 'none' ? !row.band : row.band?.id === bandFilter))
   );
-  const scored = rows.filter((r) => r.summary.finalScore !== null);
-  const average = scored.length ?
-  (scored.reduce((sum, r) => sum + (r.summary.finalScore ?? 0), 0) / scored.length).toFixed(1) :
-  '—';
+  const scored = rows.map((row) => row.evaluation.finalScore).filter((score): score is number => score !== null);
+  const average = scored.length ? (scored.reduce((sum, score) => sum + score, 0) / scored.length).toFixed(1) : '—';
+  const ready = rows.filter((row) => row.evaluation.status === 'all-completed').length;
+  const inReview = rows.filter((row) => row.evaluation.status === 'management-review').length;
+  const approved = rows.filter((row) => row.evaluation.status === 'approved' || row.evaluation.status === 'closed').length;
+  const selected = kpiEvaluations.find((evaluation) => evaluation.id === selectedId) ?? null;
 
   const exportCsv = () => {
     if (!cycle) return;
     download(
-      `kpi-summary-${cycle.name.replace(/\s+/g, '-').toLowerCase()}.csv`,
-      toCsv(
-        rows.map((r) => ({
-          cycle: cycle.name,
-          employee_id: r.employee.employeeCode,
-          employee: fullName(r.employee),
-          branch: branchById(r.employee.branchId)?.name ?? '',
-          team: teamById(r.employee.teamId)?.name ?? '',
-          rank: rankById(r.employee.rankId)?.name ?? '',
-          ...Object.fromEntries(scoringRoles.map((role) => [role.name, r.byRole[role.id] ?? ''])),
-          final_score: r.summary.finalScore ?? '',
-          rating: r.band?.label ?? '',
-          benefit: r.band?.benefit ?? 'not allow',
-          kpi_reward_bonus: r.band ? r.band.kpiBonus ? 'allow' : 'not allow' : '',
-          salary_increase: r.band ? r.band.salaryIncrease ? 'allow' : 'not allow' : '',
-          promotion: r.band ? r.band.promotion ? 'allow' : 'not allow' : '',
-          evaluations: r.summary.evaluationCount,
-          deductions: r.summary.deductionCount
-        }))
-      )
+      `kpi-detail-${cycle.name.replace(/\s+/g, '-').toLowerCase()}.csv`,
+      toCsv(rows.flatMap((row) => row.evaluation.criteria.map((criterion) => ({
+        cycle: cycle.name,
+        employee_id: row.evaluation.employeeCode,
+        employee: row.evaluation.employeeName,
+        team: row.evaluation.branchName,
+        department: row.evaluation.teamName,
+        position: row.evaluation.positionTitle,
+        rank: row.evaluation.rankName,
+        criterion: criterion.name,
+        max_marks: criterion.maxMarks,
+        evaluator_group: evaluatorGroupLabel(criterion.evaluatorGroup),
+        evaluator: nameOf(criterion.evaluatorId),
+        score: criterion.score ?? '',
+        comment: criterion.comment,
+        submitted_at: criterion.submittedAt ?? '',
+        workflow_status: row.evaluation.status,
+        final_score: row.evaluation.finalScore ?? '',
+        rating: row.band?.label ?? '',
+        discretionary_bonus: row.evaluation.discretionaryBonus ?? '',
+        approved_by: nameOf(row.evaluation.approvedById),
+        approved_at: row.evaluation.approvedAt ?? ''
+      }))))
     );
-    logAction('Exported cycle summary', 'Reports', `${cycle.name} · ${rows.length} records`);
+    logAction('Exported KPI detail report', 'Reports', `${cycle.name} · ${rows.length} employee evaluations`);
     pushToast({ title: 'Export ready', description: 'CSV downloaded — opens in Excel.', tone: 'success' });
   };
 
@@ -115,83 +125,55 @@ export function ReportsPage() {
     header: 'Employee',
     sortable: true,
     pinned: true,
-    value: (r) => fullName(r.employee),
-    render: (r) =>
+    value: (row) => row.evaluation.employeeName,
+    render: (row) =>
     <div className="min-w-0">
-          <p className="truncate font-medium text-fg">{fullName(r.employee)}</p>
-          <p className="truncate font-mono text-2xs text-fgsubtle">{r.employee.employeeCode}</p>
+          <p className="truncate font-medium text-fg">{row.evaluation.employeeName}</p>
+          <p className="truncate font-mono text-2xs text-fgsubtle">{row.evaluation.employeeCode}</p>
         </div>
-
   },
-  { key: 'branch', header: 'Branch', sortable: true, value: (r) => branchById(r.employee.branchId)?.name ?? '' },
-  { key: 'team', header: 'Team', sortable: true, value: (r) => teamById(r.employee.teamId)?.name ?? '' },
-  { key: 'rank', header: 'Rank', sortable: true, value: (r) => rankById(r.employee.rankId)?.name ?? '', defaultHidden: true },
-  ...scoringRoles.map(
-    (role): Column<Row> => ({
-      key: `role-${role.id}`,
-      header: role.name,
-      align: 'right',
-      sortable: true,
-      value: (r) => r.byRole[role.id] ?? -1,
-      render: (r) => <span className="font-mono text-sm text-fgmuted">{r.byRole[role.id] ?? '—'}</span>
-    })
-  ),
+  { key: 'team', header: 'Team', sortable: true, value: (row) => row.evaluation.branchName },
+  { key: 'department', header: 'Department', sortable: true, value: (row) => row.evaluation.teamName },
+  ...REQUIRED_EVALUATOR_GROUPS.map((group): Column<Row> => ({
+    key: group,
+    header: evaluatorGroupLabel(group),
+    align: 'right',
+    sortable: true,
+    value: (row) => evaluatorGroupStatus(row.evaluation, group),
+    render: (row) =>
+    <span className="font-mono text-xs text-fgmuted">
+          {row.groupScores[group]}
+          <span className="block text-2xs">{evaluatorGroupStatus(row.evaluation, group)}</span>
+        </span>
+  })),
+  {
+    key: 'status',
+    header: 'Workflow',
+    sortable: true,
+    value: (row) => row.evaluation.status,
+    render: (row) => <StatusPill status={row.evaluation.status} />
+  },
   {
     key: 'final',
     header: 'Final',
     align: 'right',
     sortable: true,
-    value: (r) => r.summary.finalScore ?? -1,
-    render: (r) => <span className="font-mono text-sm font-semibold text-fg">{r.summary.finalScore ?? '—'}</span>
+    value: (row) => row.evaluation.finalScore ?? -1,
+    render: (row) => <span className="font-mono text-sm font-semibold text-fg">{row.evaluation.finalScore ?? '—'}</span>
   },
   {
     key: 'band',
     header: 'Rating',
     sortable: true,
-    value: (r) => r.band?.label ?? '',
-    render: (r) => r.band ? <StatusPill status={r.band.label} tone={r.band.tone} /> : <span className="text-fgsubtle">—</span>
+    value: (row) => row.band?.label ?? '',
+    render: (row) => row.band ? <StatusPill status={row.band.label} tone={row.band.tone} /> : <span className="text-fgsubtle">—</span>
   },
   {
-    key: 'benefit',
-    header: 'Benefit',
-    value: (r) => r.band?.benefit ?? '',
-    render: (r) => r.band?.benefit ?? <span className="text-fgsubtle">—</span>
-  },
-  {
-    key: 'kpi',
-    header: 'KPI bonus',
-    align: 'center',
-    value: (r) => (r.band?.kpiBonus ? 1 : 0),
-    render: (r) => r.band ? r.band.kpiBonus ? 'allow' : 'not allow' : '—',
-    defaultHidden: true
-  },
-  {
-    key: 'salary',
-    header: 'Salary increase',
-    align: 'center',
-    value: (r) => (r.band?.salaryIncrease ? 1 : 0),
-    render: (r) => r.band ? r.band.salaryIncrease ? 'allow' : 'not allow' : '—',
-    defaultHidden: true
-  },
-  {
-    key: 'promotion',
-    header: 'Promotion',
-    align: 'center',
-    value: (r) => (r.band?.promotion ? 1 : 0),
-    render: (r) => r.band ? r.band.promotion ? 'allow' : 'not allow' : '—',
-    defaultHidden: true
-  },
-  {
-    key: 'deductions',
-    header: 'Deductions',
+    key: 'bonus',
+    header: 'Extra bonus',
     align: 'right',
-    sortable: true,
-    value: (r) => r.summary.deductionCount,
-    render: (r) =>
-    <span className={r.summary.deductionCount > 0 ? 'font-mono text-sm text-danger' : 'font-mono text-sm text-fgsubtle'}>
-          {r.summary.deductionCount}
-        </span>
-
+    value: (row) => row.evaluation.discretionaryBonus ?? -1,
+    render: (row) => <span className="font-mono text-xs">{row.evaluation.discretionaryBonus ?? '—'}</span>
   }];
 
 
@@ -199,98 +181,237 @@ export function ReportsPage() {
     <>
       <PageHeader
         breadcrumb={['HR & management', 'Reports']}
-        title="Cycle summary"
-        description="Final score, rating band and entitlements per employee. The final score is the average of all submitted evaluator scores."
-        meta={
-        cycle && (
-        cycle.status === 'closed' ?
-        <StatusPill status="Published" tone="positive" /> :
-
-        <StatusPill status="In progress · provisional" tone="warning" />)
-
-        }
+        title="KPI results"
+        description="Criterion-level workflow, evaluator submission, Management approval and locked final results."
+        meta={cycle && (cycle.status === 'closed' ? <StatusPill status="Published" tone="positive" /> : <StatusPill status="In progress · provisional" tone="warning" />)}
         actions={
         <>
             <div className="w-56">
               <Select
-              options={reportable.map((c) => ({
-                value: c.id,
-                label: c.status === 'active' ? `${c.name} (in progress)` : c.name
+              options={reportable.map((item) => ({
+                value: item.id,
+                label: item.status === 'active' ? `${item.name} (in progress)` : item.name
               }))}
               value={cycleId}
-              onChange={(v: unknown) => setCycleId(v as string)} />
-            
+              onChange={(value: unknown) => setCycleId(value as string)} />
             </div>
             <Button size="small" leftIcon={<DownloadIcon size={14} />} onClick={exportCsv} disabled={rows.length === 0}>
               Export CSV
             </Button>
           </>
         } />
-      
 
       <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4 xl:grid-cols-5">
-        <StatCard label="Average final score" value={average} hint={`${scored.length} of ${rows.length} scored`} />
-        {bands.map((band) =>
-        <StatCard
-          key={band.id}
-          label={band.label}
-          value={String(rows.filter((r) => r.band?.id === band.id).length)}
-          hint={`${band.minScore}–${band.maxScore}`} />
-
-        )}
+        <StatCard label="Average final score" value={average} hint={`${scored.length} approved result${scored.length === 1 ? '' : 's'}`} />
+        <StatCard label="Ready for review" value={String(ready)} hint="completion gate passed" />
+        <StatCard label="In Management Review" value={String(inReview)} hint="review started" />
+        <StatCard label="Approved" value={String(approved)} hint="locked final results" />
+        <StatCard label="Employee evaluations" value={String(rows.length)} hint={cycle?.name ?? ''} />
       </div>
 
       <DataTable
         columns={columns}
         rows={rows}
-        rowKey={(r) => r.employee.id}
+        rowKey={(row) => row.evaluation.id}
+        onRowClick={(row) => setSelectedId(row.evaluation.id)}
         searchPlaceholder="Search by name or employee ID…"
-        searchValue={(r) => `${fullName(r.employee)} ${r.employee.employeeCode}`}
+        searchValue={(row) => `${row.evaluation.employeeName} ${row.evaluation.employeeCode} ${row.evaluation.status}`}
         pageSize={15}
         groupOptions={[
-        { key: 'branch', label: 'Branch', get: (r) => branchById(r.employee.branchId)?.name ?? 'Unassigned' },
-        { key: 'team', label: 'Team', get: (r) => teamById(r.employee.teamId)?.name ?? 'Unassigned' },
-        { key: 'band', label: 'Band', get: (r) => r.band?.label ?? 'Not scored' }]
-        }
+        { key: 'team', label: 'Team', get: (row) => row.evaluation.branchName || 'Unassigned' },
+        { key: 'department', label: 'Department', get: (row) => row.evaluation.teamName || 'Unassigned' },
+        { key: 'status', label: 'Status', get: (row) => row.evaluation.status },
+        { key: 'band', label: 'Band', get: (row) => row.band?.label ?? 'Not scored' }]}
         filters={
         <>
             <div className="w-44">
               <Select
-              options={[{ value: 'all', label: 'All branches' }, ...branches.map((b) => ({ value: b.id, label: b.name }))]}
+              options={[{ value: 'all', label: 'All teams' }, ...branches.map((branch) => ({ value: branch.id, label: branch.name }))]}
               value={branchFilter}
-              onChange={(v: unknown) => {
-                setBranchFilter(v as string);
+              onChange={(value: unknown) => {
+                setBranchFilter(value as string);
                 setTeamFilter('all');
               }} />
-            
             </div>
             <div className="w-48">
               <Select
               key={branchFilter}
               options={[
-              { value: 'all', label: 'All teams' },
-              ...teams.
-              filter((t) => branchFilter === 'all' || t.branchId === branchFilter).
-              map((t) => ({ value: t.id, label: t.name }))]
-              }
+              { value: 'all', label: 'All departments' },
+              ...teams.filter((team) => branchFilter === 'all' || team.branchId === branchFilter).map((team) => ({ value: team.id, label: team.name }))]}
               value={teamFilter}
-              onChange={(v: unknown) => setTeamFilter(v as string)} />
-            
+              onChange={(value: unknown) => setTeamFilter(value as string)} />
+            </div>
+            <div className="w-48">
+              <Select
+              options={[
+              { value: 'all', label: 'All statuses' },
+              { value: 'ready', label: 'Ready' },
+              { value: 'in-progress', label: 'In progress' },
+              { value: 'all-completed', label: 'All completed' },
+              { value: 'management-review', label: 'Management review' },
+              { value: 'approved', label: 'Approved' },
+              { value: 'closed', label: 'Closed' }]}
+              value={statusFilter}
+              onChange={(value: unknown) => setStatusFilter(value as string)} />
             </div>
             <div className="w-40">
               <Select
               options={[
               { value: 'all', label: 'All bands' },
-              ...bands.map((b) => ({ value: b.id, label: b.label })),
-              { value: 'none', label: 'Not scored' }]
-              }
+              ...bands.map((band) => ({ value: band.id, label: band.label })),
+              { value: 'none', label: 'Not scored' }]}
               value={bandFilter}
-              onChange={(v: unknown) => setBandFilter(v as string)} />
-            
+              onChange={(value: unknown) => setBandFilter(value as string)} />
             </div>
           </>
         } />
-      
-    </>);
 
+      <ReviewDrawer
+        key={selected?.id ?? 'none'}
+        evaluation={selected}
+        canApprove={can('approve')}
+        canCorrect={can('manage')}
+        onClose={() => setSelectedId(null)}
+        onStartReview={() => {
+          if (!selected) return;
+          const failure = startManagementReview(selected.id);
+          pushToast(failure ? { title: failure, tone: 'danger' } : { title: 'Management Review started', description: selected.employeeName, tone: 'success' });
+        }}
+        onApprove={(bonus) => {
+          if (!selected) return;
+          const failure = approveEvaluation(selected.id, bonus);
+          pushToast(failure ? { title: failure, tone: 'danger' } : { title: 'Final approval recorded', description: selected.employeeName, tone: 'success' });
+        }}
+        onCorrect={(criterionId, form, reason) => {
+          if (!selected) return;
+          const input = toInput(form);
+          const failure = correctCriterionScore(selected.id, criterionId, input.score, input.comment, reason);
+          pushToast(failure ? { title: failure, tone: 'danger' } : { title: 'Score correction saved', description: 'The audit log records the old and new score.', tone: 'success' });
+        }} />
+    </>);
+}
+
+function ReviewDrawer({
+  evaluation,
+  canApprove,
+  canCorrect,
+  onClose,
+  onStartReview,
+  onApprove,
+  onCorrect
+}: {
+  evaluation: EmployeeKpiEvaluation | null;
+  canApprove: boolean;
+  canCorrect: boolean;
+  onClose: () => void;
+  onStartReview: () => void;
+  onApprove: (bonus: number | null) => void;
+  onCorrect: (criterionId: string, form: ScoreForm, reason: string) => void;
+}) {
+  const { nameOf } = useApp();
+  const [bonus, setBonus] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState<ScoreForm>({ score: '', comment: '' });
+  const [reason, setReason] = useState('');
+  const complete = evaluation ? allRequiredSubmitted(evaluation) : false;
+  const reviewable = !!evaluation && (evaluation.status === 'all-completed' || evaluation.status === 'management-review');
+  const correctable = !!evaluation && evaluation.status !== 'approved' && evaluation.status !== 'closed' && (canCorrect || (canApprove && reviewable));
+
+  return (
+    <Drawer
+      open={!!evaluation}
+      onClose={onClose}
+      title={evaluation?.employeeName ?? ''}
+      subtitle={evaluation ? `${evaluation.positionTitle} · ${evaluation.rankName} · ${evaluation.templateName}` : undefined}>
+      {evaluation &&
+      <div className="space-y-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusPill status={evaluation.status} />
+            <StatusPill status={complete ? 'completion gate passed' : 'completion gate blocked'} tone={complete ? 'positive' : 'warning'} />
+          </div>
+
+          <ul className="space-y-2">
+            {evaluation.criteria.map((criterion) =>
+          <li key={criterion.id}>
+                {editingId === criterion.id ?
+            <div className="rounded border border-linestrong p-3">
+                    <ScoreFields idPrefix={`report-${criterion.id}`} criterion={criterion} form={form} onChange={setForm} />
+                    <Input
+                label="Reason for correction"
+                value={reason}
+                onChange={(event: ChangeEvent<HTMLInputElement>) => setReason(event.target.value)}
+                placeholder="Required · recorded in audit history" />
+                    <div className="mt-3 flex justify-end gap-2">
+                      <Button size="small" variant="secondary" onClick={() => setEditingId(null)}>Cancel</Button>
+                      <Button
+                  size="small"
+                  onClick={() => {
+                    onCorrect(criterion.id, form, reason);
+                    setEditingId(null);
+                    setReason('');
+                  }}>
+                        Save correction
+                      </Button>
+                    </div>
+                  </div> :
+            <EntryCard
+              criterion={criterion}
+              actions={
+              correctable &&
+              <Button
+                size="small"
+                variant="secondary"
+                onClick={() => {
+                  setEditingId(criterion.id);
+                  setForm(toForm(criterion));
+                  setReason('');
+                }}>
+                        Correct / adjust
+                      </Button>
+              } />
+            }
+              </li>
+          )}
+          </ul>
+
+          <div className="rounded border border-line p-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div><p className="mono-label">Raw marks</p><p className="mt-1 font-mono text-lg text-fg">{evaluation.criteria.reduce((sum, criterion) => sum + (criterion.score ?? 0), 0)} / {evaluation.totalMarks}</p></div>
+              <div><p className="mono-label">Final score</p><p className="mt-1 font-mono text-lg text-fg">{evaluation.finalScore ?? '—'}%</p></div>
+            </div>
+            {evaluation.approvedAt &&
+          <p className="mt-3 font-mono text-2xs text-fgsubtle">
+                Approved by {nameOf(evaluation.approvedById)} · {formatDateTime(evaluation.approvedAt)}
+              </p>
+          }
+          </div>
+
+          {canApprove && reviewable &&
+        <div className="rounded border border-line p-3">
+              <div className="mb-3 flex items-center gap-2">
+                <ShieldCheckIcon size={15} className="text-accent" />
+                <p className="text-sm font-semibold text-fg">Management review and final approval</p>
+              </div>
+              <Input
+            label="Additional discretionary bonus"
+            type="number"
+            value={bonus}
+            onChange={(event: ChangeEvent<HTMLInputElement>) => setBonus(event.target.value)}
+            helperText="Stored separately from regular KPI-based bonus eligibility." />
+              <div className="mt-3 flex justify-end gap-2">
+                {evaluation.status === 'all-completed' &&
+            <Button variant="secondary" onClick={onStartReview}>Start Management Review</Button>
+            }
+                <Button
+              onClick={() => onApprove(bonus.trim() === '' ? null : Number(bonus))}
+              leftIcon={<ShieldCheckIcon size={14} />}>
+                  Final approval
+                </Button>
+              </div>
+            </div>
+        }
+        </div>
+      }
+    </Drawer>);
 }

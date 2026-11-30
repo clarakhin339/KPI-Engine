@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BellIcon, BellRingIcon, CalendarRangeIcon, CheckCheckIcon, TrophyIcon } from 'lucide-react';
+import { BellIcon, BellRingIcon, CalendarClockIcon, CalendarRangeIcon, CheckCheckIcon, TrophyIcon } from 'lucide-react';
 import { PageHeader } from '../components/common/PageHeader';
 import { Panel } from '../components/common/Panel';
 import { TabBar } from '../components/common/TabBar';
@@ -12,6 +12,7 @@ const ICONS: Record<AppNotification['type'], React.ReactNode> = {
   cycle: <CalendarRangeIcon size={14} />,
   reminder: <BellRingIcon size={14} />,
   result: <TrophyIcon size={14} />,
+  contract: <CalendarClockIcon size={14} />,
   system: <BellIcon size={14} />
 };
 

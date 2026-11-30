@@ -50,7 +50,7 @@ export function Topbar({ onMenu }: {onMenu: () => void;}) {
         <>
             <StatusPill status={activeCycle.name} tone="positive" />
             <span className="hidden truncate text-xs text-fgmuted sm:block">
-              Scoring open until {formatDate(activeCycle.endDate)}
+              Scoring open until {formatDate(activeCycle.submissionDeadline)}
             </span>
           </> :
 
