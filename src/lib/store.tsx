@@ -208,6 +208,7 @@ interface AppState {
   correctCriterionScore: (evaluationId: ID, criterionId: ID, score: number, comment: string, reason: string) => string | null;
   startManagementReview: (evaluationId: ID) => string | null;
   approveEvaluation: (evaluationId: ID, discretionaryBonus: number | null) => string | null;
+  returnEvaluation: (evaluationId: ID, reason: string) => string | null;
   createCycle: (half: 'H1' | 'H2', year: number, evaluationStartDate: string, submissionDeadline: string) => string | null;
   activateCycle: (cycleId: ID) => string | null;
   closeCycle: (cycleId: ID) => string | null;
@@ -625,6 +626,32 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     return null;
   };
 
+  const returnEvaluation: AppState['returnEvaluation'] = (evaluationId, reason) => {
+    if (!can('approve')) return 'Only Management can return evaluations.';
+    const evaluation = evaluationById(evaluationId);
+    if (!evaluation) return 'Evaluation not found.';
+    if (evaluation.status !== 'all-completed' && evaluation.status !== 'management-review') {
+      return 'Only a completed evaluation can be returned for revision.';
+    }
+    if (!reason.trim()) return 'A reason is required to return an evaluation.';
+    updateEvaluation(evaluationId, (current) => ({ ...current, status: 'in-progress', updatedAt: new Date().toISOString() }));
+    const evaluatorIds = Array.from(new Set(evaluation.criteria.map((criterion) => criterion.evaluatorId)));
+    evaluatorIds.forEach((evaluatorId) => notify({
+      type: 'reminder',
+      title: 'KPI evaluation returned for revision',
+      body: `${evaluation.employeeName}'s evaluation was returned by Management. Reason: ${reason.trim()}`,
+      employeeId: evaluatorId
+    }));
+    notify({
+      type: 'reminder',
+      title: 'KPI evaluation returned for revision',
+      body: `Your KPI evaluation was returned by Management for revision. Reason: ${reason.trim()}`,
+      employeeId: evaluation.employeeId
+    });
+    logAction('Returned KPI evaluation for revision', 'Management review', `${evaluation.employeeName} · ${reason.trim()}`, 'warning');
+    return null;
+  };
+
   const createCycle: AppState['createCycle'] = (half, year, evaluationStartDate, submissionDeadline) => {
     if (!can('manage')) return 'Only HR can manage cycles.';
     if (!Number.isInteger(year) || year < 2000 || year > 2100) return 'Enter a valid year.';
@@ -765,6 +792,7 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     correctCriterionScore,
     startManagementReview,
     approveEvaluation,
+    returnEvaluation,
     createCycle,
     activateCycle,
     closeCycle,

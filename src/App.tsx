@@ -9,6 +9,7 @@ import { ScoreTeamPage } from './pages/ScoreTeam';
 import { MyResultsPage } from './pages/MyResults';
 import { NotificationsPage } from './pages/Notifications';
 import { CyclesPage } from './pages/Cycles';
+import { ApprovalsPage } from './pages/Approvals';
 import { ReportsPage } from './pages/Reports';
 import { AdminPage } from './pages/Admin';
 import { DepartmentManagementPage, EmployeeManagementPage, PositionManagementPage } from './pages/People';
@@ -20,9 +21,10 @@ function Home() {
   return <Navigate to={can('view_reports') ? '/reports' : '/my-results'} replace />;
 }
 
-function Require({ capability, children }: {capability: Capability;children: React.ReactElement;}) {
+function Require({ capability, children }: {capability: Capability | Capability[];children: React.ReactElement;}) {
   const { can } = useApp();
-  return can(capability) ? children : <Navigate to="/" replace />;
+  const allowed = (Array.isArray(capability) ? capability : [capability]).some((cap) => can(cap));
+  return allowed ? children : <Navigate to="/" replace />;
 }
 
 function StaffOnly({ children }: {children: React.ReactElement;}) {
@@ -52,6 +54,7 @@ function Routed() {
         <Route path="/departments" element={<Require capability="manage"><DepartmentManagementPage /></Require>} />
         <Route path="/positions" element={<Require capability="manage"><PositionManagementPage /></Require>} />
         <Route path="/cycles" element={<Require capability="manage"><CyclesPage /></Require>} />
+        <Route path="/approvals" element={<Require capability={['approve', 'view_reports', 'manage']}><ApprovalsPage /></Require>} />
         <Route path="/reports" element={<Require capability="view_reports"><ReportsPage /></Require>} />
         <Route path="/admin" element={<Require capability="manage"><AdminPage /></Require>} />
         <Route path="/admin/:tab" element={<Require capability="manage"><AdminPage /></Require>} />

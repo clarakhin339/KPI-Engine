@@ -9,6 +9,7 @@ import {
   FileBarChartIcon,
   LayoutDashboardIcon,
   SettingsIcon,
+  ShieldCheckIcon,
   TrophyIcon,
   UsersIcon,
   XIcon } from
@@ -31,7 +32,7 @@ interface NavGroup {
 }
 
 export function Sidebar({ open, onClose }: {open: boolean;onClose: () => void;}) {
-  const { me, can, access, myKpiEvaluations, activeCycle, notifications, branding } = useApp();
+  const { me, can, access, myKpiEvaluations, kpiEvaluations, activeCycle, notifications, branding } = useApp();
 
   const remaining = myKpiEvaluations.filter(
     (evaluation) =>
@@ -41,6 +42,9 @@ export function Sidebar({ open, onClose }: {open: boolean;onClose: () => void;})
     )
   ).length;
   const unread = notifications.filter((n) => !n.read).length;
+  const pendingApprovals = kpiEvaluations.filter(
+    (evaluation) => evaluation.status === 'all-completed' || evaluation.status === 'management-review'
+  ).length;
 
   const groups: NavGroup[] = [
   {
@@ -69,6 +73,7 @@ export function Sidebar({ open, onClose }: {open: boolean;onClose: () => void;})
     label: 'HR & management',
     items: [
     { to: '/cycles', label: 'Cycles', icon: <CalendarRangeIcon size={15} />, show: can('manage') },
+    { to: '/approvals', label: 'Approvals', icon: <ShieldCheckIcon size={15} />, badge: pendingApprovals, show: can('approve') || can('view_reports') || can('manage') },
     { to: '/reports', label: 'Reports', icon: <FileBarChartIcon size={15} />, show: can('view_reports') || can('approve') },
     { to: '/admin', label: 'Admin', icon: <SettingsIcon size={15} />, show: can('manage') }]
 
