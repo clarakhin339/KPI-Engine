@@ -38,6 +38,7 @@ export function ReportsPage() {
     bandById,
     nameOf,
     can,
+    access,
     startManagementReview,
     approveEvaluation,
     correctCriterionScore,
@@ -270,6 +271,7 @@ export function ReportsPage() {
       <ReviewDrawer
         key={selected?.id ?? 'none'}
         evaluation={selected}
+        gateComplete={selected ? allRequiredSubmitted(selected, access) : false}
         canApprove={can('approve')}
         canCorrect={can('manage')}
         onClose={() => setSelectedId(null)}
@@ -299,7 +301,8 @@ function ReviewDrawer({
   onClose,
   onStartReview,
   onApprove,
-  onCorrect
+  onCorrect,
+  gateComplete
 }: {
   evaluation: EmployeeKpiEvaluation | null;
   canApprove: boolean;
@@ -308,13 +311,14 @@ function ReviewDrawer({
   onStartReview: () => void;
   onApprove: (bonus: number | null) => void;
   onCorrect: (criterionId: string, form: ScoreForm, reason: string) => void;
+  gateComplete: boolean;
 }) {
   const { nameOf } = useApp();
   const [bonus, setBonus] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<ScoreForm>({ score: '', comment: '' });
   const [reason, setReason] = useState('');
-  const complete = evaluation ? allRequiredSubmitted(evaluation) : false;
+  const complete = gateComplete;
   const reviewable = !!evaluation && (evaluation.status === 'all-completed' || evaluation.status === 'management-review');
   const correctable = !!evaluation && evaluation.status !== 'approved' && evaluation.status !== 'closed' && (canCorrect || (canApprove && reviewable));
 

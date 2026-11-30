@@ -49,18 +49,32 @@ export function evaluationProgress(evaluation: EmployeeKpiEvaluation) {
   return { submitted, total: evaluation.criteria.length };
 }
 
-export function allEvaluatorGroupsPresent(evaluation: EmployeeKpiEvaluation) {
-  return REQUIRED_EVALUATOR_GROUPS.every((group) => criteriaForGroup(evaluation, group).length > 0);
+export function requiredGroupsFor(
+data: AccessData,
+evaluatee?: Employee)
+: EvaluatorGroup[] {
+  if (evaluatee &&
+  grantsOf(data, evaluatee.id).some(
+    (grant) => grant.role.evaluatorGroup === 'hr' && grant.role.capabilities.includes('score')
+  )) {
+    return REQUIRED_EVALUATOR_GROUPS.filter((group) => group !== 'pm');
+  }
+  return REQUIRED_EVALUATOR_GROUPS;
 }
 
-export function allRequiredSubmitted(evaluation: EmployeeKpiEvaluation) {
-  return allEvaluatorGroupsPresent(evaluation) &&
+export function allEvaluatorGroupsPresent(evaluation: EmployeeKpiEvaluation, data: AccessData) {
+  const evaluatee = data.employees.find((employee) => employee.id === evaluation.employeeId);
+  return requiredGroupsFor(data, evaluatee).every((group) => criteriaForGroup(evaluation, group).length > 0);
+}
+
+export function allRequiredSubmitted(evaluation: EmployeeKpiEvaluation, data: AccessData) {
+  return allEvaluatorGroupsPresent(evaluation, data) &&
   evaluation.criteria.every((criterion) => criterion.status === 'submitted');
 }
 
-export function nextEvaluationStatus(evaluation: EmployeeKpiEvaluation): KpiEvaluationStatus {
+export function nextEvaluationStatus(evaluation: EmployeeKpiEvaluation, data: AccessData): KpiEvaluationStatus {
   if (evaluation.status === 'approved' || evaluation.status === 'closed') return evaluation.status;
-  if (allRequiredSubmitted(evaluation)) return 'all-completed';
+  if (allRequiredSubmitted(evaluation, data)) return 'all-completed';
   if (evaluation.criteria.some((criterion) => criterion.status !== 'pending')) return 'in-progress';
   return evaluation.status === 'draft' ? 'draft' : 'ready';
 }
@@ -93,6 +107,16 @@ export function eligibleForCycle(employee: Employee, cycle: EvaluationCycle) {
   return !employee.external && employee.status === 'active' && workedDaysInPeriod(employee, cycle) >= 120;
 }
 
+function holdsEvaluatorGrant(
+data: AccessData,
+employeeId: ID,
+group: EvaluatorGroup)
+: boolean {
+  return grantsOf(data, employeeId).some(
+    (grant) => grant.role.evaluatorGroup === group && grant.role.capabilities.includes('score')
+  );
+}
+
 export function evaluatorOptions(
 data: AccessData,
 group: EvaluatorGroup,
@@ -104,7 +128,22 @@ evaluatee?: Employee)
     (grant) => grant.role.evaluatorGroup === group && grant.role.capabilities.includes('score')
   )
   );
-  if (!evaluatee?.teamId) return all;
+  if (!evaluatee) return all;
+  if (group === 'pm' && (holdsEvaluatorGrant(data, evaluatee.id, 'hr') || holdsEvaluatorGrant(data, evaluatee.id, 'pm'))) {
+    return [];
+  }
+  if (group === 'team_lead') {
+    if (!evaluatee.teamId) return [];
+    return all.filter((employee) =>
+    grantsOf(data, employee.id).some(
+      (grant) =>
+      grant.role.evaluatorGroup === group &&
+      grant.role.capabilities.includes('score') &&
+      grant.assignment.teamId === evaluatee.teamId
+    )
+    );
+  }
+  if (!evaluatee.teamId) return all;
   return all.filter((employee) =>
   grantsOf(data, employee.id).some(
     (grant) =>

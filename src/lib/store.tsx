@@ -3,12 +3,13 @@ import {
   allRequiredSubmitted,
   criteriaForEvaluator,
   eligibleForCycle,
+  evaluatorGroupLabel,
   evaluatorOptions,
   finalMarks,
   nextEvaluationStatus,
+  requiredGroupsFor,
   scorePercentage,
-  totalTemplateMarks,
-  REQUIRED_EVALUATOR_GROUPS
+  totalTemplateMarks
 } from './kpi';
 import * as seed from './mockData';
 import { hasCapability, type AccessData } from './permissions';
@@ -409,6 +410,9 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
         return `${fullName(evaluator)} is not an eligible Team Lead, PM or HR evaluator.`;
       }
       const groupValue = grant.role.evaluatorGroup;
+      if (!evaluatorOptions(access, groupValue, employee).some((option) => option.id === evaluator.id)) {
+        return `${fullName(evaluator)} cannot evaluate ${fullName(employee)} as ${evaluatorGroupLabel(groupValue)}.`;
+      }
       snapshots.push({
         id: uid('ec'),
         criterionId: criterion.id,
@@ -426,8 +430,8 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
       });
     }
     const groupsPresent = new Set(snapshots.map((criterion) => criterion.evaluatorGroup));
-    if (!REQUIRED_EVALUATOR_GROUPS.every((group) => groupsPresent.has(group))) {
-      return 'Assign at least one criterion to each required evaluator group: Team Lead, PM and HR.';
+    if (!requiredGroupsFor(access, employee).every((group) => groupsPresent.has(group))) {
+      return 'Assign at least one criterion to each required evaluator group for this employee.';
     }
     const evaluation: EmployeeKpiEvaluation = {
       id: uid('ke'),
@@ -490,6 +494,11 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     if (evaluation.status === 'approved' || evaluation.status === 'closed') return 'This evaluation is already locked.';
     const mine = criteriaForEvaluator(evaluation, me.id);
     if (!mine.length) return 'No criteria are assigned to you for this employee.';
+    const evaluatee = employeeById(evaluation.employeeId);
+    const ineligible = mine.filter(
+      (criterion) => !evaluatorOptions(access, criterion.evaluatorGroup, evaluatee).some((option) => option.id === me.id)
+    );
+    if (ineligible.length) return `You are not eligible to score ${ineligible[0].name} for this employee.`;
     const inputMap = new Map(inputs.map((input) => [input.criterionId, input]));
     const now = new Date().toISOString();
     for (const criterion of mine) {
@@ -501,7 +510,7 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
         return `${criterion.name} must be between 0 and ${criterion.maxMarks}.`;
       }
     }
-    const completesGate = submit && !allRequiredSubmitted(evaluation) &&
+    const completesGate = submit && !allRequiredSubmitted(evaluation, access) &&
     evaluation.criteria.every(
       (criterion) => criterion.evaluatorId === me.id || criterion.status === 'submitted'
     );
@@ -522,7 +531,7 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
         }),
         updatedAt: now
       };
-      return { ...updated, status: nextEvaluationStatus(updated) };
+      return { ...updated, status: nextEvaluationStatus(updated, access) };
     });
     if (completesGate) {
       employees.
@@ -597,7 +606,7 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     if (evaluation.status !== 'all-completed' && evaluation.status !== 'management-review') {
       return 'The evaluation is not ready for final approval.';
     }
-    if (!allRequiredSubmitted(evaluation)) return 'All evaluator groups must submit before approval.';
+    if (!allRequiredSubmitted(evaluation, access)) return 'All evaluator groups must submit before approval.';
     if (discretionaryBonus !== null && (!Number.isFinite(discretionaryBonus) || discretionaryBonus < 0)) {
       return 'Enter a valid additional bonus amount.';
     }
@@ -785,7 +794,12 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     access,
     can,
     activeCycle,
-    myKpiEvaluations: kpiEvaluations.filter((evaluation) => criteriaForEvaluator(evaluation, me.id).length > 0),
+    myKpiEvaluations: kpiEvaluations.filter((evaluation) => {
+      const evaluatee = employeeById(evaluation.employeeId);
+      return criteriaForEvaluator(evaluation, me.id).some(
+        (criterion) => evaluatorOptions(access, criterion.evaluatorGroup, evaluatee).some((option) => option.id === me.id)
+      );
+    }),
     assignEvaluation,
     removeEvaluation,
     saveEvaluatorWork,

@@ -127,8 +127,9 @@ export function ApprovalsPage() {
           <span className="flex flex-wrap gap-1.5">
                 {REQUIRED_EVALUATOR_GROUPS.map((group) => {
               const criteria = criteriaForGroup(evaluation, group);
+              if (!criteria.length) return null;
               const done = criteria.filter((criterion) => criterion.status === 'submitted').length;
-              const complete = criteria.length > 0 && done === criteria.length;
+              const complete = done === criteria.length;
               return (
                 <span
                   key={group}
