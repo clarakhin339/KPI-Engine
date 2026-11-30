@@ -44,12 +44,9 @@ export function Sidebar({ open, onClose }: {open: boolean;onClose: () => void;})
 
   const groups: NavGroup[] = [
   {
-    label: 'My work',
+    label: 'Overview',
     items: [
-    { to: '/', label: 'Dashboard', icon: <LayoutDashboardIcon size={15} />, show: !me.external && (can('score') || can('manage') || can('approve')) },
-    { to: '/score', label: scoringLabel(access, me), icon: <ClipboardCheckIcon size={15} />, badge: remaining, show: can('score') },
-    { to: '/my-results', label: 'My results', icon: <TrophyIcon size={15} />, show: !me.external },
-    { to: '/notifications', label: 'Notifications', icon: <BellIcon size={15} />, badge: unread, show: true }]
+    { to: '/', label: 'Dashboard', icon: <LayoutDashboardIcon size={15} />, show: !me.external && (can('score') || can('manage') || can('approve')) }]
 
   },
   {
@@ -58,6 +55,14 @@ export function Sidebar({ open, onClose }: {open: boolean;onClose: () => void;})
     { to: '/employees', label: 'Employee management', icon: <UsersIcon size={15} />, show: can('manage') },
     { to: '/departments', label: 'Department management', icon: <Building2Icon size={15} />, show: can('manage') },
     { to: '/positions', label: 'Position management', icon: <BriefcaseIcon size={15} />, show: can('manage') }]
+
+  },
+  {
+    label: 'My work',
+    items: [
+    { to: '/score', label: scoringLabel(access, me), icon: <ClipboardCheckIcon size={15} />, badge: remaining, show: can('score') },
+    { to: '/my-results', label: 'My results', icon: <TrophyIcon size={15} />, show: !me.external },
+    { to: '/notifications', label: 'Notifications', icon: <BellIcon size={15} />, badge: unread, show: true }]
 
   },
   {
