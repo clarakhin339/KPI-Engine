@@ -9,6 +9,7 @@ import {
   FileBarChartIcon,
   LayoutDashboardIcon,
   NetworkIcon,
+  ScrollTextIcon,
   SettingsIcon,
   ShieldCheckIcon,
   TrophyIcon,
@@ -77,6 +78,7 @@ export function Sidebar({ open, onClose }: {open: boolean;onClose: () => void;})
     { to: '/cycles', label: 'Cycles', icon: <CalendarRangeIcon size={15} />, show: can('manage') },
     { to: '/approvals', label: 'Approvals', icon: <ShieldCheckIcon size={15} />, badge: pendingApprovals, show: can('approve') || can('view_reports') || can('manage') },
     { to: '/reports', label: 'Reports', icon: <FileBarChartIcon size={15} />, show: can('view_reports') || can('approve') },
+    { to: '/audit', label: 'Audit log', icon: <ScrollTextIcon size={15} />, show: can('manage') },
     { to: '/admin', label: 'Admin', icon: <SettingsIcon size={15} />, show: can('manage') }]
 
   }].

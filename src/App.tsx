@@ -11,6 +11,7 @@ import { NotificationsPage } from './pages/Notifications';
 import { CyclesPage } from './pages/Cycles';
 import { ApprovalsPage } from './pages/Approvals';
 import { ReportsPage } from './pages/Reports';
+import { AuditPage } from './pages/Audit';
 import { AdminPage } from './pages/Admin';
 import { DepartmentManagementPage, EmployeeManagementPage, PositionManagementPage, TeamManagementPage } from './pages/People';
 
@@ -57,6 +58,7 @@ function Routed() {
         <Route path="/cycles" element={<Require capability="manage"><CyclesPage /></Require>} />
         <Route path="/approvals" element={<Require capability={['approve', 'view_reports', 'manage']}><ApprovalsPage /></Require>} />
         <Route path="/reports" element={<Require capability="view_reports"><ReportsPage /></Require>} />
+        <Route path="/audit" element={<Require capability="manage"><AuditPage /></Require>} />
         <Route path="/admin" element={<Require capability="manage"><AdminPage /></Require>} />
         <Route path="/admin/:tab" element={<Require capability="manage"><AdminPage /></Require>} />
         <Route path="*" element={<Navigate to="/" replace />} />

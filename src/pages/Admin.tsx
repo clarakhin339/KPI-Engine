@@ -2,7 +2,6 @@ import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { PageHeader } from '../components/common/PageHeader';
 import { TabBar } from '../components/common/TabBar';
 import { useApp } from '../lib/store';
-import { AuditTab } from './admin/AuditTab';
 import { BandsTab } from './admin/BandsTab';
 import { CriteriaTab } from './admin/CriteriaTab';
 import { EvaluationSetupTab } from './admin/EvaluationSetupTab';
@@ -16,16 +15,15 @@ const TABS = [
 { id: 'templates', label: 'KPI templates' },
 { id: 'evaluation-setup', label: 'Evaluation setup' },
 { id: 'bands', label: 'Score bands' },
-{ id: 'audit', label: 'Audit log' },
 { id: 'settings', label: 'Settings' }];
 
 
 export function AdminPage() {
   const { tab } = useParams();
   const navigate = useNavigate();
-  const { roles, criteria, templates, kpiEvaluations, auditLogs } = useApp();
+  const { roles, criteria, templates, kpiEvaluations } = useApp();
 
-  const moved: Record<string, string> = { employees: '/employees', organization: '/departments', ranks: '/positions' };
+  const moved: Record<string, string> = { employees: '/employees', organization: '/departments', ranks: '/positions', audit: '/audit' };
   if (tab && moved[tab]) return <Navigate to={moved[tab]} replace />;
   const active = TABS.some((t) => t.id === tab) ? (tab as string) : 'roles';
   if (!tab) return <Navigate to="/admin/roles" replace />;
@@ -34,8 +32,7 @@ export function AdminPage() {
     roles: roles.length,
     criteria: criteria.length,
     templates: templates.length,
-    'evaluation-setup': kpiEvaluations.length,
-    audit: auditLogs.length
+    'evaluation-setup': kpiEvaluations.length
   };
 
   return (
@@ -57,7 +54,6 @@ export function AdminPage() {
       {active === 'templates' && <TemplatesTab />}
       {active === 'evaluation-setup' && <EvaluationSetupTab />}
       {active === 'bands' && <BandsTab />}
-      {active === 'audit' && <AuditTab />}
       {active === 'settings' && <SettingsTab />}
     </>);
 
