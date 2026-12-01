@@ -16,7 +16,7 @@ export function TabBar({
 
 }: {tabs: TabItem[];active: string;onChange: (id: string) => void;}) {
   return (
-    <div role="tablist" className="mb-4 flex gap-1 overflow-x-auto border-b border-line">
+    <div role="tablist" className="mb-5 flex gap-3 overflow-x-auto border-b border-line">
       {tabs.map((tab) =>
       <button
         key={tab.id}
@@ -24,7 +24,7 @@ export function TabBar({
         aria-selected={active === tab.id}
         onClick={() => onChange(tab.id)}
         className={cn(
-          '-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm',
+          '-mb-px whitespace-nowrap border-b-2 px-4 py-2.5 text-sm',
           active === tab.id ?
           'border-fg font-medium text-fg' :
           'border-transparent text-fgmuted hover:text-fg'
@@ -32,7 +32,7 @@ export function TabBar({
         
           {tab.label}
           {typeof tab.count === 'number' &&
-        <span className="ml-1.5 font-mono text-2xs text-fgsubtle">{tab.count}</span>
+        <span className="ml-2.5 font-mono text-2xs text-fgsubtle">{tab.count}</span>
         }
         </button>
       )}
