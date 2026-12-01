@@ -9,8 +9,7 @@ export function TeamsSection() {
 
   return (
     <CrudTable<Branch>
-      title="Teams"
-      description="Company teams / divisions."
+      title=""
       noun="team"
       rows={branches}
       describe={(b) => b.name}
@@ -47,8 +46,7 @@ export function DepartmentsSection() {
 
   return (
     <CrudTable<Team>
-      title="Departments"
-      description="Departments belong to one team. Role visibility is assigned per department."
+      title=""
       noun="department"
       rows={teams}
       describe={(t) => t.name}
