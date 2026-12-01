@@ -13,6 +13,7 @@ import {
   SettingsIcon,
   ShieldCheckIcon,
   TrophyIcon,
+  UserIcon,
   UsersIcon,
   XIcon } from
 'lucide-react';
@@ -80,6 +81,12 @@ export function Sidebar({ open, onClose }: {open: boolean;onClose: () => void;})
     { to: '/reports', label: 'Reports', icon: <FileBarChartIcon size={15} />, show: can('view_reports') || can('approve') },
     { to: '/audit', label: 'Audit log', icon: <ScrollTextIcon size={15} />, show: can('manage') },
     { to: '/admin', label: 'Admin', icon: <SettingsIcon size={15} />, show: can('manage') }]
+
+  },
+  {
+    label: 'Account',
+    items: [
+    { to: '/profile', label: 'Profile', icon: <UserIcon size={15} />, show: !me.external }]
 
   }].
   map((g) => ({ ...g, items: g.items.filter((i) => i.show) })).

@@ -31,6 +31,13 @@ export interface Position {
 
 export type EmployeeStatus = 'active' | 'inactive';
 
+export interface TwoFactorState {
+  enabled: boolean;
+  enabledAt: string | null;
+  secret?: string;
+  recoveryCodes?: string[];
+}
+
 export interface Employee {
   id: ID;
   employeeCode: string;
@@ -45,6 +52,7 @@ export interface Employee {
   contractEndDate: string | null;
   status: EmployeeStatus;
   external: boolean;
+  twoFactor?: TwoFactorState;
 }
 
 /* ------------------------------------------------------------------ */

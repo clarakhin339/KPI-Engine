@@ -7,7 +7,8 @@ import {
   MenuIcon,
   MoonIcon,
   SunIcon,
-  UserCogIcon } from
+  UserCogIcon,
+  UserIcon } from
 'lucide-react';
 import { StatusPill } from '../common/StatusPill';
 import { useApp } from '../../lib/store';
@@ -129,6 +130,16 @@ export function Topbar({ onMenu }: {onMenu: () => void;}) {
           </button>
           {menuOpen &&
           <div className="absolute right-0 z-30 mt-1 w-72 rounded border border-line bg-surface p-2 shadow-lg">
+              <button
+              onClick={() => {
+                navigate('/profile');
+                setMenuOpen(false);
+              }}
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-fg hover:bg-surface2">
+              
+                <UserIcon size={13} className="shrink-0" /> My profile
+              </button>
+              <div className="my-1 border-t border-line" />
               <p className="mono-label px-2 pb-1">Demo · view as</p>
               <ul className="max-h-64 overflow-y-auto">
                 {employees.
