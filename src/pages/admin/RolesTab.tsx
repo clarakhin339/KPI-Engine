@@ -33,7 +33,7 @@ export function RolesTab() {
 
   return (
     <CrudTable<RoleAssignment>
-      title="Access & permissions"
+      title=""
       description="What each employee can do, and which department they can see. Scoring is assigned per criterion in Evaluation setup — no access grant is needed to score."
       noun="access grant"
       rows={assignments}
