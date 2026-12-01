@@ -12,20 +12,17 @@ import { EntryCard } from '../components/evaluation/EntryCard';
 import { ScoreFields, toForm, toInput, type ScoreForm } from '../components/evaluation/ScoreFields';
 import {
   allRequiredSubmitted,
-  criteriaForGroup,
+  evaluationProgress,
   evaluatorGroupLabel,
-  evaluatorGroupStatus,
-  REQUIRED_EVALUATOR_GROUPS,
   scorePercentage
 } from '../lib/kpi';
 import { useApp } from '../lib/store';
-import type { EmployeeKpiEvaluation, EvaluatorGroup, ScoreBand } from '../lib/types';
+import type { EmployeeKpiEvaluation, ScoreBand } from '../lib/types';
 import { download, formatDateTime, toCsv } from '../lib/utils';
 
 interface Row {
   evaluation: EmployeeKpiEvaluation;
   band: ScoreBand | undefined;
-  groupScores: Record<EvaluatorGroup, string>;
 }
 
 export function ReportsPage() {
@@ -38,7 +35,6 @@ export function ReportsPage() {
     bandById,
     nameOf,
     can,
-    access,
     startManagementReview,
     approveEvaluation,
     correctCriterionScore,
@@ -62,18 +58,7 @@ export function ReportsPage() {
     const allScored = evaluation.criteria.every((criterion) => criterion.score !== null);
     const provisionalScore = evaluation.finalScore ?? (allScored ? scorePercentage(marks, evaluation.totalMarks) : null);
     const band = bandById(evaluation.bandId) ?? (provisionalScore === null ? undefined : bands.find((item) => provisionalScore >= item.minScore));
-    return {
-      evaluation,
-      band,
-      groupScores: Object.fromEntries(REQUIRED_EVALUATOR_GROUPS.map((group) => {
-        const criteria = criteriaForGroup(evaluation, group);
-        const score = criteria.every((criterion) => criterion.score !== null) ?
-        criteria.reduce((sum, criterion) => sum + (criterion.score ?? 0), 0) :
-        null;
-        const max = criteria.reduce((sum, criterion) => sum + criterion.maxMarks, 0);
-        return [group, `${score ?? '—'} / ${max}`];
-      })) as Record<EvaluatorGroup, string>
-    };
+    return { evaluation, band };
   });
   const rows = allRows.filter(
     (row) =>
@@ -135,18 +120,23 @@ export function ReportsPage() {
   },
   { key: 'team', header: 'Team', sortable: true, value: (row) => row.evaluation.branchName },
   { key: 'department', header: 'Department', sortable: true, value: (row) => row.evaluation.teamName },
-  ...REQUIRED_EVALUATOR_GROUPS.map((group): Column<Row> => ({
-    key: group,
-    header: evaluatorGroupLabel(group),
+  {
+    key: 'scoring',
+    header: 'Scoring',
     align: 'right',
     sortable: true,
-    value: (row) => evaluatorGroupStatus(row.evaluation, group),
-    render: (row) =>
-    <span className="font-mono text-xs text-fgmuted">
-          {row.groupScores[group]}
-          <span className="block text-2xs">{evaluatorGroupStatus(row.evaluation, group)}</span>
-        </span>
-  })),
+    value: (row) => evaluationProgress(row.evaluation).submitted,
+    render: (row) => {
+      const progress = evaluationProgress(row.evaluation);
+      const marks = row.evaluation.criteria.reduce((sum, criterion) => sum + (criterion.score ?? 0), 0);
+      return (
+        <span className="font-mono text-xs text-fgmuted">
+          {marks} / {row.evaluation.totalMarks}
+          <span className="block text-2xs">{progress.submitted} / {progress.total} submitted</span>
+        </span>);
+
+    }
+  },
   {
     key: 'status',
     header: 'Workflow',
@@ -271,7 +261,7 @@ export function ReportsPage() {
       <ReviewDrawer
         key={selected?.id ?? 'none'}
         evaluation={selected}
-        gateComplete={selected ? allRequiredSubmitted(selected, access) : false}
+        gateComplete={selected ? allRequiredSubmitted(selected) : false}
         canApprove={can('approve')}
         canCorrect={can('manage')}
         onClose={() => setSelectedId(null)}

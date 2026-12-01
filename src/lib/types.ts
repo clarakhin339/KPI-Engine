@@ -54,30 +54,14 @@ export interface Employee {
 export type EvaluatorGroup = 'team_lead' | 'pm' | 'hr';
 
 export type Capability =
-'score' |
-'score_team_lead' |
-'edit_own' |
-'edit_others' |
 'view_reports' |
 'manage' |
 'approve';
 
-export type RoleScope = 'team' | 'global';
-
-export interface Role {
-  id: ID;
-  name: string;
-  description: string;
-  scope: RoleScope;
-  leadsTeam: boolean;
-  evaluatorGroup: EvaluatorGroup | null;
-  capabilities: Capability[];
-}
-
 export interface RoleAssignment {
   id: ID;
   employeeId: ID;
-  roleId: ID;
+  capabilities: Capability[];
   teamId: ID | null;
 }
 
@@ -151,7 +135,7 @@ export interface KpiEvaluationCriterion {
   description: string;
   maxMarks: number;
   evaluatorId: ID;
-  evaluatorGroup: EvaluatorGroup;
+  evaluatorGroup?: EvaluatorGroup;
   score: number | null;
   comment: string;
   status: EvaluatorSubmissionStatus;

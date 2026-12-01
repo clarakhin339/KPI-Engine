@@ -3,11 +3,8 @@ import {
   allRequiredSubmitted,
   criteriaForEvaluator,
   eligibleForCycle,
-  evaluatorGroupLabel,
-  evaluatorOptions,
   finalMarks,
   nextEvaluationStatus,
-  requiredGroupsFor,
   scorePercentage,
   totalTemplateMarks
 } from './kpi';
@@ -22,14 +19,12 @@ import type {
   Employee,
   EmployeeKpiEvaluation,
   EvaluationCycle,
-  EvaluatorGroup,
   ID,
   KpiCriterion,
   KpiEvaluationCriterion,
   KpiTemplate,
   Position,
   Rank,
-  Role,
   RoleAssignment,
   ScoreBand,
   ScoreRevisionActor,
@@ -60,7 +55,6 @@ interface PersistedData {
   ranks: Rank[];
   positions: Position[];
   employees: Employee[];
-  roles: Role[];
   assignments: RoleAssignment[];
   cycles: EvaluationCycle[];
   criteria: KpiCriterion[];
@@ -96,7 +90,6 @@ function seedData(): PersistedData {
     ranks: seed.ranks,
     positions: seed.positions,
     employees: seed.employees,
-    roles: seed.roles,
     assignments: seed.assignments,
     cycles: seed.cycles,
     criteria: seed.criteria,
@@ -124,6 +117,33 @@ function savedArray<T>(value: unknown, fallback: T[]): T[] {
   return Array.isArray(value) ? value as T[] : fallback;
 }
 
+const CURRENT_CAPABILITIES: Capability[] = ['view_reports', 'manage', 'approve'];
+
+interface LegacyRole {
+  id: string;
+  capabilities?: string[];
+}
+
+interface LegacyAssignment {
+  id: string;
+  employeeId: string;
+  roleId?: string;
+  capabilities?: string[];
+  teamId: string | null;
+}
+
+function migrateAssignment(assignment: LegacyAssignment, legacyRoles: LegacyRole[]): RoleAssignment {
+  const source = Array.isArray(assignment.capabilities) ?
+  assignment.capabilities :
+  legacyRoles.find((role) => role.id === assignment.roleId)?.capabilities ?? [];
+  return {
+    id: assignment.id,
+    employeeId: assignment.employeeId,
+    capabilities: source.filter((cap): cap is Capability => (CURRENT_CAPABILITIES as string[]).includes(cap)),
+    teamId: assignment.teamId
+  };
+}
+
 function loadInitialData(): PersistedData {
   const fallback = seedData();
   try {
@@ -140,8 +160,9 @@ function loadInitialData(): PersistedData {
       ranks: savedArray(data.ranks, fallback.ranks),
       positions: savedArray(data.positions, fallback.positions),
       employees: savedArray(data.employees, fallback.employees),
-      roles: savedArray(data.roles, fallback.roles),
-      assignments: savedArray(data.assignments, fallback.assignments),
+      assignments: savedArray<LegacyAssignment>(data.assignments, fallback.assignments).map(
+        (assignment) => migrateAssignment(assignment, savedArray<LegacyRole>(data.roles, []))
+      ),
       cycles: savedArray(data.cycles, fallback.cycles),
       criteria: savedArray(data.criteria, fallback.criteria),
       templates: savedArray(data.templates, fallback.templates),
@@ -175,7 +196,6 @@ interface AppState {
   ranks: Rank[];
   positions: Position[];
   employees: Employee[];
-  roles: Role[];
   assignments: RoleAssignment[];
   cycles: EvaluationCycle[];
   criteria: KpiCriterion[];
@@ -191,7 +211,6 @@ interface AppState {
   setRanks: Setter<Rank[]>;
   setPositions: Setter<Position[]>;
   setEmployees: Setter<Employee[]>;
-  setRoles: Setter<Role[]>;
   setAssignments: Setter<RoleAssignment[]>;
   setCriteria: Setter<KpiCriterion[]>;
   setTemplates: Setter<KpiTemplate[]>;
@@ -226,12 +245,10 @@ interface AppState {
   branchById: (id: ID | null | undefined) => Branch | undefined;
   rankById: (id: ID | null | undefined) => Rank | undefined;
   positionById: (id: ID | null | undefined) => Position | undefined;
-  roleById: (id: ID | null | undefined) => Role | undefined;
   bandById: (id: ID | null | undefined) => ScoreBand | undefined;
   evaluationById: (id: ID | null | undefined) => EmployeeKpiEvaluation | undefined;
   criterionById: (id: ID | null | undefined) => KpiCriterion | undefined;
   templateById: (id: ID | null | undefined) => KpiTemplate | undefined;
-  evaluatorOptionsFor: (group: EvaluatorGroup, evaluatee?: Employee) => Employee[];
 
   toasts: Toast[];
   pushToast: (t: Omit<Toast, 'id'>) => void;
@@ -250,7 +267,6 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
   const [ranks, setRanks] = useState(initialData.ranks);
   const [positions, setPositions] = useState(initialData.positions);
   const [employees, setEmployees] = useState(initialData.employees);
-  const [roles, setRoles] = useState(initialData.roles);
   const [assignments, setAssignments] = useState(initialData.assignments);
   const [cycles, setCycles] = useState(initialData.cycles);
   const [criteria, setCriteria] = useState(initialData.criteria);
@@ -263,14 +279,12 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
   const [branding, setBranding] = useState(initialData.branding);
 
   const me = employees.find((employee) => employee.id === currentUserId) ?? employees[0];
-  const access: AccessData = { employees, roles, assignments };
+  const access: AccessData = { employees, assignments };
   const activeCycle = cycles.find((cycle) => cycle.status === 'active');
   const can = (capability: Capability) => hasCapability(access, me.id, capability);
   const employeeById = (id: ID | null | undefined) => employees.find((employee) => employee.id === id);
   const nameOf = (id: ID | null | undefined) => fullName(employeeById(id));
   const evaluationById = (id: ID | null | undefined) => kpiEvaluations.find((evaluation) => evaluation.id === id);
-  const evaluatorOptionsFor = (group: EvaluatorGroup, evaluatee?: Employee) =>
-  evaluatorOptions(access, group, evaluatee);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -283,7 +297,6 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
       ranks,
       positions,
       employees,
-      roles,
       assignments,
       cycles,
       criteria,
@@ -306,7 +319,6 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     ranks,
     positions,
     employees,
-    roles,
     assignments,
     cycles,
     criteria,
@@ -395,23 +407,8 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
       seenCriteria.add(criterion.id);
       if (!evaluator) return `Choose an evaluator for ${criterion.name}.`;
       if (evaluator.id === employee.id) return `${fullName(employee)} cannot evaluate their own KPI.`;
-      const grant = access.assignments.
-      filter((assignment) => assignment.employeeId === evaluator.id).
-      map((assignment) => ({
-        assignment,
-        role: access.roles.find((role) => role.id === assignment.roleId)
-      })).
-      find(
-        ({ role }) =>
-        !!role?.evaluatorGroup &&
-        role.capabilities.includes('score')
-      );
-      if (!grant?.role?.evaluatorGroup) {
-        return `${fullName(evaluator)} is not an eligible Team Lead, PM or HR evaluator.`;
-      }
-      const groupValue = grant.role.evaluatorGroup;
-      if (!evaluatorOptions(access, groupValue, employee).some((option) => option.id === evaluator.id)) {
-        return `${fullName(evaluator)} cannot evaluate ${fullName(employee)} as ${evaluatorGroupLabel(groupValue)}.`;
+      if (evaluator.external || evaluator.status !== 'active') {
+        return `${fullName(evaluator)} cannot be assigned as an evaluator.`;
       }
       snapshots.push({
         id: uid('ec'),
@@ -420,7 +417,6 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
         description: criterion.description,
         maxMarks: item.maxMarks,
         evaluatorId: evaluator.id,
-        evaluatorGroup: groupValue,
         score: null,
         comment: '',
         status: 'pending',
@@ -429,9 +425,8 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
         revisions: []
       });
     }
-    const groupsPresent = new Set(snapshots.map((criterion) => criterion.evaluatorGroup));
-    if (!requiredGroupsFor(access, employee).every((group) => groupsPresent.has(group))) {
-      return 'Assign at least one criterion to each required evaluator group for this employee.';
+    if (new Set(snapshots.map((criterion) => criterion.evaluatorId)).size < 2) {
+      return 'Assign criteria to at least two different evaluators.';
     }
     const evaluation: EmployeeKpiEvaluation = {
       id: uid('ke'),
@@ -494,11 +489,6 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     if (evaluation.status === 'approved' || evaluation.status === 'closed') return 'This evaluation is already locked.';
     const mine = criteriaForEvaluator(evaluation, me.id);
     if (!mine.length) return 'No criteria are assigned to you for this employee.';
-    const evaluatee = employeeById(evaluation.employeeId);
-    const ineligible = mine.filter(
-      (criterion) => !evaluatorOptions(access, criterion.evaluatorGroup, evaluatee).some((option) => option.id === me.id)
-    );
-    if (ineligible.length) return `You are not eligible to score ${ineligible[0].name} for this employee.`;
     const inputMap = new Map(inputs.map((input) => [input.criterionId, input]));
     const now = new Date().toISOString();
     for (const criterion of mine) {
@@ -510,7 +500,7 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
         return `${criterion.name} must be between 0 and ${criterion.maxMarks}.`;
       }
     }
-    const completesGate = submit && !allRequiredSubmitted(evaluation, access) &&
+    const completesGate = submit && !allRequiredSubmitted(evaluation) &&
     evaluation.criteria.every(
       (criterion) => criterion.evaluatorId === me.id || criterion.status === 'submitted'
     );
@@ -531,7 +521,7 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
         }),
         updatedAt: now
       };
-      return { ...updated, status: nextEvaluationStatus(updated, access) };
+      return { ...updated, status: nextEvaluationStatus(updated) };
     });
     if (completesGate) {
       employees.
@@ -539,7 +529,7 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
       forEach((employee) => notify({
         type: 'reminder',
         title: 'KPI evaluation ready for Management Review',
-        body: `${evaluation.employeeName}'s Team Lead, PM and HR evaluator submissions are complete.`,
+        body: `All evaluators have submitted for ${evaluation.employeeName}.`,
         employeeId: employee.id
       }));
     }
@@ -606,7 +596,7 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     if (evaluation.status !== 'all-completed' && evaluation.status !== 'management-review') {
       return 'The evaluation is not ready for final approval.';
     }
-    if (!allRequiredSubmitted(evaluation, access)) return 'All evaluator groups must submit before approval.';
+    if (!allRequiredSubmitted(evaluation)) return 'All evaluators must submit before approval.';
     if (discretionaryBonus !== null && (!Number.isFinite(discretionaryBonus) || discretionaryBonus < 0)) {
       return 'Enter a valid additional bonus amount.';
     }
@@ -738,7 +728,6 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     setRanks(fresh.ranks);
     setPositions(fresh.positions);
     setEmployees(fresh.employees);
-    setRoles(fresh.roles);
     setAssignments(fresh.assignments);
     setCycles(fresh.cycles);
     setCriteria(fresh.criteria);
@@ -770,7 +759,6 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     ranks,
     positions,
     employees,
-    roles,
     assignments,
     cycles,
     criteria,
@@ -785,7 +773,6 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     setRanks,
     setPositions,
     setEmployees,
-    setRoles,
     setAssignments,
     setCriteria,
     setTemplates,
@@ -794,12 +781,9 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     access,
     can,
     activeCycle,
-    myKpiEvaluations: kpiEvaluations.filter((evaluation) => {
-      const evaluatee = employeeById(evaluation.employeeId);
-      return criteriaForEvaluator(evaluation, me.id).some(
-        (criterion) => evaluatorOptions(access, criterion.evaluatorGroup, evaluatee).some((option) => option.id === me.id)
-      );
-    }),
+    myKpiEvaluations: kpiEvaluations.filter(
+      (evaluation) => criteriaForEvaluator(evaluation, me.id).length > 0
+    ),
     assignEvaluation,
     removeEvaluation,
     saveEvaluatorWork,
@@ -824,12 +808,10 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     branchById: (id) => branches.find((branch) => branch.id === id),
     rankById: (id) => ranks.find((rank) => rank.id === id),
     positionById: (id) => positions.find((position) => position.id === id),
-    roleById: (id) => roles.find((role) => role.id === id),
     bandById: (id) => bands.find((band) => band.id === id),
     evaluationById,
     criterionById: (id) => criteria.find((criterion) => criterion.id === id),
     templateById: (id) => templates.find((template) => template.id === id),
-    evaluatorOptionsFor,
     toasts,
     pushToast,
     dismissToast

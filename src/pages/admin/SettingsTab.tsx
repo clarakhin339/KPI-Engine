@@ -122,7 +122,7 @@ export function SettingsTab() {
         </DialogHeader>
         <DialogContent>
           <p className="text-sm text-fgmuted">
-            All changes saved in this browser will be removed and the original employees, roles,
+            All changes saved in this browser will be removed and the original employees, access grants,
             cycles, evaluations and settings will be restored. This cannot be undone.
           </p>
         </DialogContent>

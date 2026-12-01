@@ -8,10 +8,8 @@ import { Button } from '../components/ui/Button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader } from '../components/ui/Dialog';
 import { Input } from '../components/ui/Input';
 import {
-  criteriaForGroup,
-  evaluatorGroupLabel,
   finalMarks,
-  REQUIRED_EVALUATOR_GROUPS,
+  progressByEvaluator,
   scorePercentage } from
 '../lib/kpi';
 import { useApp } from '../lib/store';
@@ -28,6 +26,7 @@ export function ApprovalsPage() {
     cycles,
     employeeById,
     teamById,
+    nameOf,
     startManagementReview,
     approveEvaluation,
     returnEvaluation,
@@ -121,27 +120,21 @@ export function ApprovalsPage() {
 
         },
         {
-          key: 'gate',
-          header: 'Evaluator groups',
+          key: 'evaluators',
+          header: 'Evaluators',
           render: (evaluation) =>
           <span className="flex flex-wrap gap-1.5">
-                {REQUIRED_EVALUATOR_GROUPS.map((group) => {
-              const criteria = criteriaForGroup(evaluation, group);
-              if (!criteria.length) return null;
-              const done = criteria.filter((criterion) => criterion.status === 'submitted').length;
-              const complete = done === criteria.length;
-              return (
-                <span
-                  key={group}
-                  className={`rounded-full border px-1.5 font-mono text-2xs ${
-                  complete ?
-                  'border-positive/40 bg-positive/10 text-positive' :
-                  'border-warning/40 bg-warning/10 text-warning'}`
-                  }>
-                    {evaluatorGroupLabel(group)} {done}/{criteria.length}
-                  </span>);
-
-            })}
+                {progressByEvaluator(evaluation).map((progress) =>
+            <span
+              key={progress.evaluatorId}
+              className={`rounded-full border px-1.5 font-mono text-2xs ${
+              progress.submitted === progress.total ?
+              'border-positive/40 bg-positive/10 text-positive' :
+              'border-warning/40 bg-warning/10 text-warning'}`
+              }>
+                  {nameOf(progress.evaluatorId)} {progress.submitted}/{progress.total}
+                </span>
+            )}
               </span>
 
         },

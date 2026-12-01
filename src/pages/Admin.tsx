@@ -10,7 +10,7 @@ import { SettingsTab } from './admin/SettingsTab';
 import { TemplatesTab } from './admin/TemplatesTab';
 
 const TABS = [
-{ id: 'roles', label: 'Roles & assignments' },
+{ id: 'roles', label: 'Access & permissions' },
 { id: 'criteria', label: 'KPI criteria' },
 { id: 'templates', label: 'KPI templates' },
 { id: 'evaluation-setup', label: 'Evaluation setup' },
@@ -21,7 +21,7 @@ const TABS = [
 export function AdminPage() {
   const { tab } = useParams();
   const navigate = useNavigate();
-  const { roles, criteria, templates, kpiEvaluations } = useApp();
+  const { assignments, criteria, templates, kpiEvaluations } = useApp();
 
   const moved: Record<string, string> = { employees: '/employees', organization: '/departments', ranks: '/positions', audit: '/audit' };
   if (tab && moved[tab]) return <Navigate to={moved[tab]} replace />;
@@ -29,7 +29,7 @@ export function AdminPage() {
   if (!tab) return <Navigate to="/admin/roles" replace />;
 
   const counts: Record<string, number> = {
-    roles: roles.length,
+    roles: assignments.length,
     criteria: criteria.length,
     templates: templates.length,
     'evaluation-setup': kpiEvaluations.length

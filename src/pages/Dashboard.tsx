@@ -17,10 +17,7 @@ import { ScoreBar, StatusPill } from '../components/common/StatusPill';
 import { Button } from '../components/ui/Button';
 import {
   criteriaForEvaluator,
-  criteriaForGroup,
-  eligibleForCycle,
-  evaluatorGroupLabel,
-  REQUIRED_EVALUATOR_GROUPS
+  eligibleForCycle
 } from '../lib/kpi';
 import { scoringLabel } from '../lib/permissions';
 import { useApp } from '../lib/store';
@@ -169,7 +166,7 @@ export function DashboardPage() {
         </Panel>
       )}
 
-      {activeCycle && can('score') && (
+      {activeCycle && myActive.length > 0 && (
         <Panel
           title="Your KPI scoring"
           description={scoringLabel(access, me)}
@@ -207,8 +204,8 @@ export function DashboardPage() {
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard label="Eligible employees" value={String(eligible.length)} hint={`${periodEvaluations.length} evaluations assigned`} icon={<UsersIcon size={15} />} />
-            <StatCard label="Criteria submitted" value={`${submittedCriteria.length} / ${allCriteria.length}`} hint="across all evaluator groups" icon={<ClipboardListIcon size={15} />} />
-            <StatCard label="Ready for Management" value={String(readyForReview.length)} hint="all required groups submitted" icon={<GaugeIcon size={15} />} />
+            <StatCard label="Criteria submitted" value={`${submittedCriteria.length} / ${allCriteria.length}`} hint="across all assigned criteria" icon={<ClipboardListIcon size={15} />} />
+            <StatCard label="Ready for Management" value={String(readyForReview.length)} hint="all evaluators submitted" icon={<GaugeIcon size={15} />} />
             <StatCard label="Final approvals" value={String(approved.length)} hint="approved and locked" icon={<ShieldCheckIcon size={15} />} />
           </div>
 
@@ -267,7 +264,7 @@ export function DashboardPage() {
           <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
             <Panel
               title="Completion gate by department"
-              description="Team Lead, PM and HR must all submit before Management Review"
+              description="All assigned evaluators must submit before Management Review"
               className="xl:col-span-2"
               bodyClassName="p-0"
             >
@@ -276,32 +273,25 @@ export function DashboardPage() {
                   <thead>
                     <tr className="border-b border-line bg-surface2">
                       <th className="px-4 py-2 text-left mono-label">Department</th>
-                      {REQUIRED_EVALUATOR_GROUPS.map((group) => (
-                        <th key={group} className="px-4 py-2 text-left mono-label">{evaluatorGroupLabel(group)}</th>
-                      ))}
+                      <th className="px-4 py-2 text-left mono-label">Evaluators</th>
+                      <th className="px-4 py-2 text-left mono-label">Criteria submitted</th>
                     </tr>
                   </thead>
                   <tbody>
                     {teams.map((team) => {
                       const rows = periodEvaluations.filter((evaluation) => evaluation.teamId === team.id);
                       if (!rows.length) return null;
+                      const criteria = rows.flatMap((evaluation) => evaluation.criteria);
+                      const done = criteria.filter((criterion) => criterion.status === 'submitted').length;
+                      const evaluators = new Set(criteria.map((criterion) => criterion.evaluatorId)).size;
                       return (
                         <tr key={team.id} className="border-b border-line last:border-0">
                           <td className="px-4 py-2.5 text-sm text-fg">{team.name}</td>
-                          {REQUIRED_EVALUATOR_GROUPS.map((group) => {
-                            const criteria = rows.flatMap((evaluation) => criteriaForGroup(evaluation, group));
-                            const done = criteria.filter((criterion) => criterion.status === 'submitted').length;
-                            return (
-                              <td key={group} className="px-4 py-2.5">
-                                {criteria.length
-                                  ? <>
-                                      <p className="font-mono text-xs text-fgmuted">{done} / {criteria.length}</p>
-                                      <ScoreBar value={done} max={criteria.length} tone={done === criteria.length ? 'positive' : 'info'} showValue={false} />
-                                    </>
-                                  : <span className="text-sm text-fgsubtle">—</span>}
-                              </td>
-                            );
-                          })}
+                          <td className="px-4 py-2.5 font-mono text-xs text-fgmuted">{evaluators}</td>
+                          <td className="px-4 py-2.5">
+                            <p className="font-mono text-xs text-fgmuted">{done} / {criteria.length}</p>
+                            <ScoreBar value={done} max={criteria.length} tone={done === criteria.length ? 'positive' : 'info'} showValue={false} />
+                          </td>
                         </tr>
                       );
                     })}

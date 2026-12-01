@@ -15,7 +15,7 @@ export function EntryCard({
     <div className={cn('rounded border border-line p-3', criterion.status === 'submitted' && 'border-l-4 border-l-positive')}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-2xs uppercase tracking-wider text-fgmuted">
-          {criterion.name} · {evaluatorGroupLabel(criterion.evaluatorGroup)}
+          {criterion.name}{criterion.evaluatorGroup ? ` · ${evaluatorGroupLabel(criterion.evaluatorGroup)}` : ''}
         </span>
         <span className="truncate text-xs text-fgmuted">{nameOf(criterion.evaluatorId)}</span>
         <StatusPill status={criterion.status} />

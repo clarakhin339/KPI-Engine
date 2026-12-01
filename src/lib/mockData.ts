@@ -12,7 +12,6 @@ import type {
   KpiTemplate,
   Position,
   Rank,
-  Role,
   RoleAssignment,
   ScoreBand,
   Team
@@ -113,68 +112,21 @@ staff(23, 'Khin', 'Maung', 'p-8', 'rk-2', 't-6', '2016-05-09', '2027-05-09'),
   external: true
 }];
 
-export const roles: Role[] = [
-{
-  id: 'r-tl',
-  name: 'Team Lead',
-  description: 'Scores assigned KPI criteria for employees.',
-  scope: 'team',
-  leadsTeam: true,
-  evaluatorGroup: 'team_lead',
-  capabilities: ['score']
-},
-{
-  id: 'r-pm',
-  name: 'Project Manager',
-  description: 'Scores assigned KPI criteria and oversees assigned departments.',
-  scope: 'team',
-  leadsTeam: false,
-  evaluatorGroup: 'pm',
-  capabilities: ['score']
-},
-{
-  id: 'r-hr',
-  name: 'HR Admin',
-  description: 'Scores assigned criteria, manages setup and performs audited corrections.',
-  scope: 'global',
-  leadsTeam: false,
-  evaluatorGroup: 'hr',
-  capabilities: ['score', 'edit_others', 'view_reports', 'manage']
-},
-{
-  id: 'r-mgmt',
-  name: 'Management',
-  description: 'Reviews completed evaluations and gives final approval.',
-  scope: 'global',
-  leadsTeam: false,
-  evaluatorGroup: null,
-  capabilities: ['view_reports', 'approve']
-},
-{
-  id: 'r-eng',
-  name: 'Engineer',
-  description: 'Employee account with access to their own approved results.',
-  scope: 'team',
-  leadsTeam: false,
-  evaluatorGroup: null,
-  capabilities: []
-}];
-
 export const assignments: RoleAssignment[] = [
-{ id: 'ra-1', employeeId: 'e-1', roleId: 'r-hr', teamId: null },
-{ id: 'ra-2', employeeId: 'e-2', roleId: 'r-hr', teamId: null },
-{ id: 'ra-3', employeeId: 'e-3', roleId: 'r-pm', teamId: 't-1' },
-{ id: 'ra-4', employeeId: 'e-3', roleId: 'r-pm', teamId: 't-2' },
-{ id: 'ra-5', employeeId: 'e-4', roleId: 'r-pm', teamId: 't-4' },
-{ id: 'ra-6', employeeId: 'e-4', roleId: 'r-pm', teamId: 't-5' },
-{ id: 'ra-7', employeeId: 'e-5', roleId: 'r-tl', teamId: 't-1' },
-{ id: 'ra-8', employeeId: 'e-10', roleId: 'r-tl', teamId: 't-2' },
-{ id: 'ra-9', employeeId: 'e-15', roleId: 'r-tl', teamId: 't-4' },
-{ id: 'ra-10', employeeId: 'e-19', roleId: 'r-tl', teamId: 't-5' },
-{ id: 'ra-11', employeeId: 'e-23', roleId: 'r-mgmt', teamId: null },
+{ id: 'ra-1', employeeId: 'e-1', capabilities: ['manage', 'view_reports'], teamId: null },
+{ id: 'ra-2', employeeId: 'e-2', capabilities: ['manage', 'view_reports'], teamId: null },
+{ id: 'ra-3', employeeId: 'e-3', capabilities: [], teamId: 't-1' },
+{ id: 'ra-4', employeeId: 'e-3', capabilities: [], teamId: 't-2' },
+{ id: 'ra-5', employeeId: 'e-4', capabilities: [], teamId: 't-4' },
+{ id: 'ra-6', employeeId: 'e-4', capabilities: [], teamId: 't-5' },
+{ id: 'ra-7', employeeId: 'e-5', capabilities: [], teamId: 't-1' },
+{ id: 'ra-8', employeeId: 'e-10', capabilities: [], teamId: 't-2' },
+{ id: 'ra-9', employeeId: 'e-15', capabilities: [], teamId: 't-4' },
+{ id: 'ra-10', employeeId: 'e-19', capabilities: [], teamId: 't-5' },
+{ id: 'ra-11', employeeId: 'e-23', capabilities: ['view_reports', 'approve'], teamId: null },
 ...employees.
 filter((employee) => !employee.external && !['e-1', 'e-2', 'e-3', 'e-4', 'e-5', 'e-10', 'e-15', 'e-19', 'e-23'].includes(employee.id)).
-map((employee) => ({ id: `ra-eng-${employee.id}`, employeeId: employee.id, roleId: 'r-eng', teamId: employee.teamId }))];
+map((employee) => ({ id: `ra-eng-${employee.id}`, employeeId: employee.id, capabilities: [], teamId: employee.teamId }))];
 
 export const cycles: EvaluationCycle[] = [
 { id: 'cy-2025h1', name: 'H1 2025', half: 'H1', year: 2025, startDate: '2025-01-01', endDate: '2025-06-30', evaluationStartDate: '2025-07-01', submissionDeadline: '2025-07-07', status: 'closed', closedAt: '2025-07-10T04:00:00Z' },

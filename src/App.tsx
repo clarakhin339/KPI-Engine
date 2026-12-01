@@ -16,10 +16,10 @@ import { AdminPage } from './pages/Admin';
 import { DepartmentManagementPage, EmployeeManagementPage, PositionManagementPage, TeamManagementPage } from './pages/People';
 
 function Home() {
-  const { me, can } = useApp();
-  if (me.external) return <Navigate to={can('score') ? '/score' : '/notifications'} replace />;
-  if (can('score') || can('manage')) return <DashboardPage />;
-  return <Navigate to={can('view_reports') ? '/reports' : '/my-results'} replace />;
+  const { me, can, myKpiEvaluations } = useApp();
+  if (me.external) return <Navigate to="/score" replace />;
+  if (can('manage') || can('approve') || can('view_reports') || myKpiEvaluations.length > 0) return <DashboardPage />;
+  return <Navigate to="/my-results" replace />;
 }
 
 function Require({ capability, children }: {capability: Capability | Capability[];children: React.ReactElement;}) {
@@ -48,7 +48,7 @@ function Routed() {
     <Routes>
       <Route element={<AppShell />}>
         <Route path="/" element={<Home />} />
-        <Route path="/score" element={<Require capability="score"><ScoreTeamPage /></Require>} />
+        <Route path="/score" element={<ScoreTeamPage />} />
         <Route path="/my-results" element={<StaffOnly><MyResultsPage /></StaffOnly>} />
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/employees" element={<Require capability="manage"><EmployeeManagementPage /></Require>} />

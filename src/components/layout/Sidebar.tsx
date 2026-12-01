@@ -52,7 +52,7 @@ export function Sidebar({ open, onClose }: {open: boolean;onClose: () => void;})
   {
     label: 'Overview',
     items: [
-    { to: '/', label: 'Dashboard', icon: <LayoutDashboardIcon size={15} />, show: !me.external && (can('score') || can('manage') || can('approve')) }]
+    { to: '/', label: 'Dashboard', icon: <LayoutDashboardIcon size={15} />, show: !me.external && (can('manage') || can('approve') || can('view_reports') || myKpiEvaluations.length > 0) }]
 
   },
   {
@@ -67,7 +67,7 @@ export function Sidebar({ open, onClose }: {open: boolean;onClose: () => void;})
   {
     label: 'My work',
     items: [
-    { to: '/score', label: scoringLabel(access, me), icon: <ClipboardCheckIcon size={15} />, badge: remaining, show: can('score') },
+    { to: '/score', label: scoringLabel(access, me), icon: <ClipboardCheckIcon size={15} />, badge: remaining, show: true },
     { to: '/my-results', label: 'My results', icon: <TrophyIcon size={15} />, show: !me.external },
     { to: '/notifications', label: 'Notifications', icon: <BellIcon size={15} />, badge: unread, show: true }]
 

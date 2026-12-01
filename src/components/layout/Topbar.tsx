@@ -12,6 +12,8 @@ import {
 import { StatusPill } from '../common/StatusPill';
 import { useApp } from '../../lib/store';
 import { grantsOf } from '../../lib/permissions';
+import { capabilityLabel } from '../../pages/admin/RolesTab';
+import type { Capability } from '../../lib/types';
 import { cn, formatDate, formatDateTime, fullName, initials } from '../../lib/utils';
 
 export function Topbar({ onMenu }: {onMenu: () => void;}) {
@@ -23,16 +25,16 @@ export function Topbar({ onMenu }: {onMenu: () => void;}) {
 
   const unread = notifications.filter((n) => !n.read);
   const roleLabel = (employeeId: string) => {
-    const byRole = new Map<string, string[]>();
-    for (const g of grantsOf(access, employeeId)) {
-      const team = g.assignment.teamId ? teamById(g.assignment.teamId)?.name ?? '' : null;
-      byRole.set(g.role.name, [...(byRole.get(g.role.name) ?? []), ...(team ? [team] : [])]);
+    const labels = new Set<Capability>();
+    const teams = new Set<string>();
+    for (const assignment of grantsOf(access, employeeId)) {
+      assignment.capabilities.forEach((capability) => labels.add(capability));
+      const team = assignment.teamId ? teamById(assignment.teamId)?.name : null;
+      if (team) teams.add(team);
     }
-    return (
-      Array.from(byRole.entries()).
-      map(([role, teamList]) => teamList.length === 1 ? `${role} · ${teamList[0]}` : role).
-      join(', ') || 'Employee'
-    );
+    const caps = Array.from(labels).map(capabilityLabel).join(' + ');
+    const scope = teams.size === 1 ? ` · ${Array.from(teams)[0]}` : '';
+    return caps ? `${caps}${scope}` : teams.size ? `Employee · ${Array.from(teams).join(', ')}` : 'Employee';
   };
 
   return (

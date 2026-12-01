@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader } from '../../compone
 import { useApp } from '../../lib/store';
 import type { Employee } from '../../lib/types';
 import { download, fullName, parseCsv, toCsv, uid } from '../../lib/utils';
+import { capabilityLabel } from './RolesTab';
 import { removeById, upsert } from './shared';
 
 const IMPORT_HEADERS = ['employee_code', 'first_name', 'last_name', 'email', 'team', 'rank', 'position', 'hire_date', 'contract_end_date'];
@@ -32,7 +33,6 @@ export function EmployeesTab() {
     teamById,
     rankById,
     positionById,
-    roleById,
     logAction,
     pushToast
   } = useApp();
@@ -46,13 +46,12 @@ export function EmployeesTab() {
   const assignmentsByEmployee = useMemo(() => {
     const map = new Map<string, string[]>();
     for (const a of assignments) {
-      const role = roleById(a.roleId);
-      if (!role) continue;
-      const label = role.scope === 'global' ? role.name : `${role.name} · ${teamById(a.teamId)?.name ?? '?'}`;
+      const caps = a.capabilities.map(capabilityLabel).join(' + ') || 'Visibility';
+      const label = a.teamId ? `${caps} · ${teamById(a.teamId)?.name ?? '?'}` : `${caps} · global`;
       map.set(a.employeeId, [...(map.get(a.employeeId) ?? []), label]);
     }
     return map;
-  }, [assignments, roleById, teamById]);
+  }, [assignments, teamById]);
 
   const emailTaken = (email: string, exceptId?: string) =>
   employees.some((e) => e.id !== exceptId && e.email.trim().toLowerCase() === email.trim().toLowerCase());
@@ -202,8 +201,8 @@ export function EmployeesTab() {
         { key: 'joined', header: 'Join date', sortable: true, value: (e) => e.hireDate },
         { key: 'contract', header: 'Contract end', sortable: true, value: (e) => e.contractEndDate ?? '' },
         {
-          key: 'roles',
-          header: 'Roles',
+          key: 'access',
+          header: 'Access',
           value: (e) => (assignmentsByEmployee.get(e.id) ?? []).join(', '),
           render: (e) => {
             const list = assignmentsByEmployee.get(e.id) ?? [];
