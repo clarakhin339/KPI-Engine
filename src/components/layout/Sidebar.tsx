@@ -13,6 +13,7 @@ import {
   SettingsIcon,
   ShieldCheckIcon,
   TrophyIcon,
+  UserIcon,
   UsersIcon,
   XIcon } from
 'lucide-react';
@@ -69,7 +70,8 @@ export function Sidebar({ open, onClose }: {open: boolean;onClose: () => void;})
     items: [
     { to: '/score', label: scoringLabel(access, me), icon: <ClipboardCheckIcon size={15} />, badge: remaining, show: true },
     { to: '/my-results', label: 'My results', icon: <TrophyIcon size={15} />, show: !me.external },
-    { to: '/notifications', label: 'Notifications', icon: <BellIcon size={15} />, badge: unread, show: true }]
+    { to: '/notifications', label: 'Notifications', icon: <BellIcon size={15} />, badge: unread, show: true },
+    { to: '/profile', label: 'Profile', icon: <UserIcon size={15} />, show: !me.external }]
 
   },
   {

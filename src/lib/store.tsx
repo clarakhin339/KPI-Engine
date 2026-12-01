@@ -234,6 +234,10 @@ interface AppState {
   closeCycle: (cycleId: ID) => string | null;
   employeeEligible: (employee: Employee, cycle: EvaluationCycle) => boolean;
 
+  updateMyProfile: (input: {firstName: string;lastName: string;email: string;}) => string | null;
+  setTwoFactor: (enabled: boolean, recoveryCodes?: string[], secret?: string) => void;
+  updateRecoveryCodes: (codes: string[]) => void;
+
   notify: (n: Pick<AppNotification, 'type' | 'title' | 'body' | 'employeeId'>) => void;
   markNotificationsRead: () => void;
   logAction: (action: string, module: string, entity: string, severity?: AuditLog['severity']) => void;
@@ -714,6 +718,44 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     return null;
   };
 
+  const updateMyProfile: AppState['updateMyProfile'] = (input) => {
+    const firstName = input.firstName.trim();
+    const lastName = input.lastName.trim();
+    const email = input.email.trim().toLowerCase();
+    if (!firstName || !lastName) return 'First and last name are required.';
+    if (!email.includes('@')) return 'Enter a valid email address.';
+    if (employees.some((employee) => employee.id !== me.id && employee.email.toLowerCase() === email)) {
+      return 'Another employee already uses that email.';
+    }
+    setEmployees((prev) => prev.map((employee) => employee.id === me.id ? { ...employee, firstName, lastName, email } : employee));
+    logAction('Updated own profile', 'Profile', `${fullName(me)} · ${email}`);
+    return null;
+  };
+
+  const setTwoFactor: AppState['setTwoFactor'] = (enabled, recoveryCodes, secret) => {
+    setEmployees((prev) => prev.map((employee) => employee.id === me.id ? {
+      ...employee,
+      twoFactor: enabled ?
+      { enabled: true, enabledAt: new Date().toISOString(), secret, recoveryCodes: recoveryCodes ?? [] } :
+      { enabled: false, enabledAt: null }
+    } : employee));
+    logAction(
+      enabled ? 'Enabled two-factor authentication' : 'Disabled two-factor authentication',
+      'Profile',
+      fullName(me),
+      enabled ? 'info' : 'warning'
+    );
+  };
+
+  const updateRecoveryCodes: AppState['updateRecoveryCodes'] = (codes) => {
+    setEmployees((prev) => prev.map((employee) =>
+    employee.id === me.id && employee.twoFactor ?
+    { ...employee, twoFactor: { ...employee.twoFactor, recoveryCodes: codes } } :
+    employee
+    ));
+    logAction('Regenerated recovery codes', 'Profile', fullName(me), 'warning');
+  };
+
   const resetData = () => {
     const fresh = seedData();
     try {
@@ -795,6 +837,9 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     activateCycle,
     closeCycle,
     employeeEligible: eligibleForCycle,
+    updateMyProfile,
+    setTwoFactor,
+    updateRecoveryCodes,
     notify,
     markNotificationsRead: () =>
     setNotifications((prev) =>
