@@ -18,7 +18,7 @@ import type { Capability } from '../../lib/types';
 import { cn, formatDate, formatDateTime, fullName, initials } from '../../lib/utils';
 
 export function Topbar({ onMenu }: {onMenu: () => void;}) {
-  const { me, employees, access, activeCycle, theme, toggleTheme, notifications, logout, viewAs, teamById } =
+  const { me, employees, access, activeCycle, theme, toggleTheme, notifications, logout, viewAs, employeeById, positionById } =
   useApp();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -26,16 +26,15 @@ export function Topbar({ onMenu }: {onMenu: () => void;}) {
 
   const unread = notifications.filter((n) => !n.read);
   const roleLabel = (employeeId: string) => {
-    const labels = new Set<Capability>();
-    const teams = new Set<string>();
+    const person = employeeById(employeeId);
+    if (!person || person.external) return 'External';
+    const title = positionById(person.positionId)?.title ?? 'Employee';
+    const caps = new Set<Capability>();
     for (const assignment of grantsOf(access, employeeId)) {
-      assignment.capabilities.forEach((capability) => labels.add(capability));
-      const team = assignment.teamId ? teamById(assignment.teamId)?.name : null;
-      if (team) teams.add(team);
+      assignment.capabilities.forEach((capability) => caps.add(capability));
     }
-    const caps = Array.from(labels).map(capabilityLabel).join(' + ');
-    const scope = teams.size === 1 ? ` · ${Array.from(teams)[0]}` : '';
-    return caps ? `${caps}${scope}` : teams.size ? `Employee · ${Array.from(teams).join(', ')}` : 'Employee';
+    const hint = Array.from(caps).map(capabilityLabel).join(' + ');
+    return hint ? `${title} + ${hint}` : title;
   };
 
   return (
