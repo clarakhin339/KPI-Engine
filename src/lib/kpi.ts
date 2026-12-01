@@ -159,7 +159,7 @@ data: AccessData,
 userId: ID,
 evaluation: EmployeeKpiEvaluation)
 : boolean {
-  if (evaluation.employeeId === userId) return evaluation.status === 'approved' || evaluation.status === 'closed';
+  if (evaluation.employeeId === userId) return evaluation.status === 'closed';
   return (
     hasCapability(data, userId, 'manage') ||
     hasCapability(data, userId, 'view_reports') ||

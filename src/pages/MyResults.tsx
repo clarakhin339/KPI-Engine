@@ -9,7 +9,7 @@ export function MyResultsPage() {
   const { me, cycles, activeCycle, kpiEvaluations, bandById, nameOf } = useApp();
 
   const published = kpiEvaluations.
-  filter((evaluation) => evaluation.employeeId === me.id && (evaluation.status === 'approved' || evaluation.status === 'closed')).
+  filter((evaluation) => evaluation.employeeId === me.id && evaluation.status === 'closed').
   sort((a, b) => (cycles.find((cycle) => cycle.id === b.cycleId)?.startDate ?? '').localeCompare(
     cycles.find((cycle) => cycle.id === a.cycleId)?.startDate ?? ''
   ));
@@ -19,14 +19,14 @@ export function MyResultsPage() {
       <PageHeader
         breadcrumb={['My work', 'My results']}
         title="My results"
-        description="Your approved KPI score, rating and criterion comments. Only final approved results are shown here." />
+        description="Your approved KPI score, rating and criterion comments. Results are published when HR closes the period." />
 
       {activeCycle &&
       <Panel dashed className="mb-4">
           <div className="flex flex-wrap items-center gap-3">
             <StatusPill status={activeCycle.name} tone="info" />
             <p className="text-sm text-fgmuted">
-              The current KPI evaluation is in progress. It appears here after all evaluator groups submit and Management gives final approval.
+              The current KPI evaluation is in progress. Results appear here after Management's final approval, once HR closes the period.
             </p>
           </div>
         </Panel>
