@@ -148,7 +148,7 @@ export function ProfilePage() {
   return (
     <>
       <PageHeader
-        breadcrumb={['My work', 'My profile']}
+        breadcrumb={['Account', 'My profile']}
         title="My profile"
         description="Your personal information and account security. Organisation details are managed by HR." />
 
