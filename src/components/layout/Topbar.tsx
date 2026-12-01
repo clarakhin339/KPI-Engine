@@ -12,13 +12,10 @@ import {
 'lucide-react';
 import { StatusPill } from '../common/StatusPill';
 import { useApp } from '../../lib/store';
-import { grantsOf } from '../../lib/permissions';
-import { capabilityLabel } from '../../pages/admin/RolesTab';
-import type { Capability } from '../../lib/types';
 import { cn, formatDate, formatDateTime, fullName, initials } from '../../lib/utils';
 
 export function Topbar({ onMenu }: {onMenu: () => void;}) {
-  const { me, employees, access, activeCycle, theme, toggleTheme, notifications, logout, viewAs, employeeById, positionById } =
+  const { me, employees, activeCycle, theme, toggleTheme, notifications, logout, viewAs, employeeById, positionById } =
   useApp();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -28,13 +25,7 @@ export function Topbar({ onMenu }: {onMenu: () => void;}) {
   const roleLabel = (employeeId: string) => {
     const person = employeeById(employeeId);
     if (!person || person.external) return 'External';
-    const title = positionById(person.positionId)?.title ?? 'Employee';
-    const caps = new Set<Capability>();
-    for (const assignment of grantsOf(access, employeeId)) {
-      assignment.capabilities.forEach((capability) => caps.add(capability));
-    }
-    const hint = Array.from(caps).map(capabilityLabel).join(' + ');
-    return hint ? `${title} + ${hint}` : title;
+    return positionById(person.positionId)?.title ?? 'Employee';
   };
 
   return (
