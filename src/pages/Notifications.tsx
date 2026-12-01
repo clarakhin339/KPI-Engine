@@ -58,7 +58,7 @@ export function NotificationsPage() {
           <p className="py-10 text-center text-sm text-fgmuted">Nothing here.</p>
         </Panel> :
 
-      <ul className="max-w-3xl space-y-2">
+      <ul className="max-w-5xl space-y-2">
           {filtered.map((n) =>
         <li
           key={n.id}
