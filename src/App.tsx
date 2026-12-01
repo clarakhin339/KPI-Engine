@@ -12,7 +12,7 @@ import { CyclesPage } from './pages/Cycles';
 import { ApprovalsPage } from './pages/Approvals';
 import { ReportsPage } from './pages/Reports';
 import { AdminPage } from './pages/Admin';
-import { DepartmentManagementPage, EmployeeManagementPage, PositionManagementPage } from './pages/People';
+import { DepartmentManagementPage, EmployeeManagementPage, PositionManagementPage, TeamManagementPage } from './pages/People';
 
 function Home() {
   const { me, can } = useApp();
@@ -51,6 +51,7 @@ function Routed() {
         <Route path="/my-results" element={<StaffOnly><MyResultsPage /></StaffOnly>} />
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/employees" element={<Require capability="manage"><EmployeeManagementPage /></Require>} />
+        <Route path="/teams" element={<Require capability="manage"><TeamManagementPage /></Require>} />
         <Route path="/departments" element={<Require capability="manage"><DepartmentManagementPage /></Require>} />
         <Route path="/positions" element={<Require capability="manage"><PositionManagementPage /></Require>} />
         <Route path="/cycles" element={<Require capability="manage"><CyclesPage /></Require>} />
