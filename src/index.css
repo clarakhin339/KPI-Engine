@@ -99,6 +99,54 @@ body {
 .dark .border-gray-300 {
   border-color: var(--line-strong);
 }
+/* The bundled components also emit 'grey-*'/'primary' classes that the design
+   system stylesheet never defines — map them onto the theme tokens so they
+   resolve correctly in both light and dark mode. */
+.bg-grey-50,
+.bg-grey-100,
+.hover\:bg-grey-50:hover,
+.focus\:bg-grey-50:focus {
+  background-color: var(--surface-2);
+}
+.text-grey-700 {
+  color: var(--fg);
+}
+.text-grey-500 {
+  color: var(--fg-muted);
+}
+.text-grey-400 {
+  color: var(--fg-subtle);
+}
+.border-grey-100,
+.border-grey-200 {
+  border-color: var(--line);
+}
+.text-primary {
+  color: var(--accent);
+}
+.border-primary,
+.hover\:border-primary:hover {
+  border-color: var(--accent);
+}
+.focus\:ring-primary\/20:focus {
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.shadow-popup {
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+/* Select option rows — force theme colors so no leftover light class can win. */
+.dark [role="option"] {
+  background-color: transparent;
+  color: var(--fg);
+}
+.dark [role="option"]:hover,
+.dark [role="option"]:focus,
+.dark [role="option"][data-active] {
+  background-color: var(--surface-2);
+}
+.dark [role="option"][aria-selected="true"] {
+  background-color: var(--accent-soft);
+}
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
