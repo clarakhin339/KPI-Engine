@@ -34,6 +34,14 @@ function StaffOnly({ children }: {children: React.ReactElement;}) {
   return me.external ? <Navigate to="/" replace /> : children;
 }
 
+function ScoreOnly({ children }: {children: React.ReactElement;}) {
+  const { me, can, myKpiEvaluations, activeCycle } = useApp();
+  const approver = !me.external && can('approve');
+  const hasScoringWork = myKpiEvaluations.some((evaluation) => evaluation.cycleId === activeCycle?.id);
+  const allowed = me.external || (!approver && (can('manage') || can('view_reports') || hasScoringWork));
+  return allowed ? children : <Navigate to="/" replace />;
+}
+
 function Routed() {
   const { authenticated } = useApp();
 
@@ -49,7 +57,7 @@ function Routed() {
     <Routes>
       <Route element={<AppShell />}>
         <Route path="/" element={<Home />} />
-        <Route path="/score" element={<ScoreTeamPage />} />
+        <Route path="/score" element={<ScoreOnly><ScoreTeamPage /></ScoreOnly>} />
         <Route path="/my-results" element={<StaffOnly><MyResultsPage /></StaffOnly>} />
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/profile" element={<ProfilePage />} />

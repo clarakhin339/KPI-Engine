@@ -46,6 +46,7 @@ export function Sidebar({ open, onClose }: {open: boolean;onClose: () => void;})
   ).length;
   const unread = notifications.filter((n) => !n.read).length;
   const approver = !me.external && can('approve');
+  const hasScoringWork = myKpiEvaluations.some((evaluation) => evaluation.cycleId === activeCycle?.id);
   const pendingApprovals = kpiEvaluations.filter(
     (evaluation) => evaluation.status === 'all-completed' || evaluation.status === 'management-review'
   ).length;
@@ -69,7 +70,7 @@ export function Sidebar({ open, onClose }: {open: boolean;onClose: () => void;})
   {
     label: 'My work',
     items: [
-    { to: '/score', label: scoringLabel(access, me), icon: <ClipboardCheckIcon size={15} />, badge: remaining, show: !approver },
+    { to: '/score', label: scoringLabel(access, me), icon: <ClipboardCheckIcon size={15} />, badge: remaining, show: me.external || (!approver && (can('manage') || can('view_reports') || hasScoringWork)) },
     { to: '/my-results', label: 'My results', icon: <TrophyIcon size={15} />, show: !me.external && !can('approve') },
     { to: '/notifications', label: 'Notifications', icon: <BellIcon size={15} />, badge: unread, show: !approver }]
 
