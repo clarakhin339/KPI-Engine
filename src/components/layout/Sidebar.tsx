@@ -45,13 +45,14 @@ export function Sidebar({ open, onClose }: {open: boolean;onClose: () => void;})
     )
   ).length;
   const unread = notifications.filter((n) => !n.read).length;
+  const approver = !me.external && can('approve');
   const pendingApprovals = kpiEvaluations.filter(
     (evaluation) => evaluation.status === 'all-completed' || evaluation.status === 'management-review'
   ).length;
 
   const groups: NavGroup[] = [
   {
-    label: 'Overview',
+    label: approver ? '' : 'Overview',
     items: [
     { to: '/', label: 'Dashboard', icon: <LayoutDashboardIcon size={15} />, show: !me.external && (can('manage') || can('approve') || can('view_reports') || myKpiEvaluations.length > 0) }]
 
@@ -68,16 +69,16 @@ export function Sidebar({ open, onClose }: {open: boolean;onClose: () => void;})
   {
     label: 'My work',
     items: [
-    { to: '/score', label: scoringLabel(access, me), icon: <ClipboardCheckIcon size={15} />, badge: remaining, show: me.external || !can('approve') },
+    { to: '/score', label: scoringLabel(access, me), icon: <ClipboardCheckIcon size={15} />, badge: remaining, show: !approver },
     { to: '/my-results', label: 'My results', icon: <TrophyIcon size={15} />, show: !me.external && !can('approve') },
-    { to: '/notifications', label: 'Notifications', icon: <BellIcon size={15} />, badge: unread, show: true }]
+    { to: '/notifications', label: 'Notifications', icon: <BellIcon size={15} />, badge: unread, show: !approver }]
 
   },
   {
-    label: 'HR & management',
+    label: approver ? 'Management' : 'HR & management',
     items: [
     { to: '/cycles', label: 'KPI Cycles', icon: <CalendarRangeIcon size={15} />, show: can('manage') },
-    { to: '/approvals', label: 'Management Approvals', icon: <ShieldCheckIcon size={15} />, badge: pendingApprovals, show: can('approve') || can('view_reports') || can('manage') },
+    { to: '/approvals', label: can('approve') ? 'Approval' : 'Management Approvals', icon: <ShieldCheckIcon size={15} />, badge: pendingApprovals, show: can('approve') || can('view_reports') || can('manage') },
     { to: '/reports', label: 'KPI Reports', icon: <FileBarChartIcon size={15} />, show: can('view_reports') || can('approve') },
     { to: '/audit', label: 'Audit log', icon: <ScrollTextIcon size={15} />, show: can('manage') },
     { to: '/admin', label: 'Settings', icon: <SettingsIcon size={15} />, show: can('manage') }]
@@ -131,7 +132,7 @@ export function Sidebar({ open, onClose }: {open: boolean;onClose: () => void;})
         <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Main">
           {groups.map((group) =>
           <div key={group.label}>
-              <p className="mono-label px-2 pb-1.5">{group.label}</p>
+              {group.label && <p className="mono-label px-2 pb-1.5">{group.label}</p>}
               <ul className="space-y-0.5">
                 {group.items.map((item) =>
               <li key={item.to}>
