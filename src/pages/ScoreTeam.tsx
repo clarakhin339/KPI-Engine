@@ -97,6 +97,7 @@ export function ScoreTeamPage() {
   filter(
     (evaluation) =>
     evaluation.cycleId === activeCycle.id &&
+    evaluation.employeeId !== me.id &&
     !scoredIds.has(evaluation.employeeId) &&
     !!employeeById(evaluation.employeeId) &&
     canSeeEmployee(access, me.id, employeeById(evaluation.employeeId) as Employee)
@@ -114,6 +115,7 @@ export function ScoreTeamPage() {
   const unassignedRows: Row[] = employees.
   filter(
     (employee) =>
+    employee.id !== me.id &&
     canSeeEmployee(access, me.id, employee) &&
     canBeEvaluated(access, employee.id) &&
     !evaluatedIds.has(employee.id)
