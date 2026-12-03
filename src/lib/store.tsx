@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import {
   allRequiredSubmitted,
   criteriaForEvaluator,
-  withoutSelfEvaluation,
+  withValidEvaluators,
   eligibleForCycle,
   finalMarks,
   nextEvaluationStatus,
@@ -10,7 +10,7 @@ import {
   totalTemplateMarks
 } from './kpi';
 import * as seed from './mockData';
-import { canBeEvaluated, hasCapability, type AccessData } from './permissions';
+import { canBeEvaluated, canEvaluate, hasCapability, type AccessData } from './permissions';
 import { bandFor, isValidScore } from './scoring';
 import type {
   AppNotification,
@@ -95,7 +95,7 @@ function seedData(): PersistedData {
     cycles: seed.cycles,
     criteria: seed.criteria,
     templates: seed.templates,
-    kpiEvaluations: withoutSelfEvaluation(seed.kpiEvaluations),
+    kpiEvaluations: withValidEvaluators(seed.kpiEvaluations, { employees: seed.employees, assignments: seed.assignments }),
     bands: seed.bands,
     auditLogs: seed.auditLogs,
     notifications: seed.notifications,
@@ -155,19 +155,21 @@ function loadInitialData(): PersistedData {
       return fallback;
     }
     const data = envelope.data;
+    const employees = savedArray(data.employees, fallback.employees);
+    const assignments = savedArray<LegacyAssignment>(data.assignments, fallback.assignments).map(
+      (assignment) => migrateAssignment(assignment, savedArray<LegacyRole>(data.roles, []))
+    );
     return {
       branches: savedArray(data.branches, fallback.branches),
       teams: savedArray(data.teams, fallback.teams),
       ranks: savedArray(data.ranks, fallback.ranks),
       positions: savedArray(data.positions, fallback.positions),
-      employees: savedArray(data.employees, fallback.employees),
-      assignments: savedArray<LegacyAssignment>(data.assignments, fallback.assignments).map(
-        (assignment) => migrateAssignment(assignment, savedArray<LegacyRole>(data.roles, []))
-      ),
+      employees,
+      assignments,
       cycles: savedArray(data.cycles, fallback.cycles),
       criteria: savedArray(data.criteria, fallback.criteria),
       templates: savedArray(data.templates, fallback.templates),
-      kpiEvaluations: withoutSelfEvaluation(savedArray(data.kpiEvaluations, fallback.kpiEvaluations)),
+      kpiEvaluations: withValidEvaluators(savedArray(data.kpiEvaluations, fallback.kpiEvaluations), { employees, assignments }),
       bands: savedArray(data.bands, fallback.bands),
       auditLogs: savedArray(data.auditLogs, fallback.auditLogs),
       notifications: savedArray(data.notifications, fallback.notifications),
@@ -403,7 +405,7 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
       return `${fullName(employee)} does not meet the four-month eligibility rule for ${cycle.name}.`;
     }
     if (!canBeEvaluated(access, employee.id)) {
-      return `${fullName(employee)} is HR or management staff and is not evaluated.`;
+      return `${fullName(employee)} is a management approver and is not evaluated.`;
     }
     if (kpiEvaluations.some((evaluation) => evaluation.cycleId === cycle.id && evaluation.employeeId === employee.id)) {
       return `${fullName(employee)} already has an evaluation for ${cycle.name}.`;
@@ -424,6 +426,9 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
       }
       if (hasCapability(access, evaluator.id, 'approve')) {
         return `${fullName(evaluator)} is a management approver and cannot be assigned as an evaluator.`;
+      }
+      if (!canEvaluate(access, evaluator.id, employee.id)) {
+        return `${fullName(employee)} is HR staff and can only be evaluated by another HR member.`;
       }
       snapshots.push({
         id: uid('ec'),
@@ -503,6 +508,7 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     if (cycle.status !== 'active') return 'The evaluation period is not active.';
     if (evaluation.status === 'approved' || evaluation.status === 'closed') return 'This evaluation is already locked.';
     if (evaluation.employeeId === me.id) return 'You cannot score your own KPI evaluation.';
+    if (!canEvaluate(access, me.id, evaluation.employeeId)) return 'You are not allowed to score this employee.';
     const mine = can('approve') ? [] : criteriaForEvaluator(evaluation, me.id);
     if (!mine.length) return 'No criteria are assigned to you for this employee.';
     const inputMap = new Map(inputs.map((input) => [input.criterionId, input]));

@@ -19,7 +19,14 @@ export function hasCapability(data: AccessData, userId: ID, capability: Capabili
 }
 
 export function canBeEvaluated(data: AccessData, employeeId: ID): boolean {
-  return !hasCapability(data, employeeId, 'approve') && !hasCapability(data, employeeId, 'manage');
+  return !hasCapability(data, employeeId, 'approve');
+}
+
+export function canEvaluate(data: AccessData, evaluatorId: ID, evaluateeId: ID): boolean {
+  return (
+    evaluatorId !== evaluateeId &&
+    !hasCapability(data, evaluatorId, 'approve') &&
+    (!hasCapability(data, evaluateeId, 'manage') || hasCapability(data, evaluatorId, 'manage')));
 }
 
 export function covers(assignment: RoleAssignment, employee: Employee): boolean {

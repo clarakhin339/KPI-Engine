@@ -1,4 +1,4 @@
-import { hasCapability, type AccessData } from './permissions';
+import { canEvaluate, hasCapability, type AccessData } from './permissions';
 import type {
   Employee,
   EmployeeKpiEvaluation,
@@ -27,20 +27,22 @@ evaluatorId: ID)
   return evaluation.criteria.filter((criterion) => criterion.evaluatorId === evaluatorId);
 }
 
-export function withoutSelfEvaluation(evaluations: EmployeeKpiEvaluation[]): EmployeeKpiEvaluation[] {
+export function withValidEvaluators(evaluations: EmployeeKpiEvaluation[], data: AccessData): EmployeeKpiEvaluation[] {
   return evaluations.map((evaluation) => {
-    if (!evaluation.criteria.some((criterion) => criterion.evaluatorId === evaluation.employeeId)) return evaluation;
-    const others = evaluation.criteria.filter((criterion) => criterion.evaluatorId !== evaluation.employeeId);
+    const valid = (evaluatorId: ID) => canEvaluate(data, evaluatorId, evaluation.employeeId);
+    if (evaluation.criteria.every((criterion) => valid(criterion.evaluatorId))) return evaluation;
+    const others = evaluation.criteria.filter((criterion) => valid(criterion.evaluatorId));
     const fallback = (
     others.find((criterion) => criterion.evaluatorGroup === 'pm') ??
     others.find((criterion) => criterion.evaluatorGroup === 'hr') ??
-    others[0])?.evaluatorId;
+    others[0])?.evaluatorId ??
+    data.employees.find((employee) => !employee.external && employee.status === 'active' && valid(employee.id))?.id;
     if (!fallback) return evaluation;
     const locked = evaluation.status === 'approved' || evaluation.status === 'closed';
     const updated = {
       ...evaluation,
       criteria: evaluation.criteria.map((criterion) =>
-      criterion.evaluatorId !== evaluation.employeeId ? criterion :
+      valid(criterion.evaluatorId) ? criterion :
       locked ? { ...criterion, evaluatorId: fallback } :
       { ...criterion, evaluatorId: fallback, score: null, comment: '', status: 'pending' as const, submittedAt: null }
       )
