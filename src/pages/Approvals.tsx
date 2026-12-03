@@ -1,6 +1,6 @@
 import { useState, type ChangeEvent } from 'react';
 import { Navigate } from 'react-router-dom';
-import { RotateCcwIcon, ShieldCheckIcon } from 'lucide-react';
+import { EyeIcon, RotateCcwIcon, ShieldCheckIcon } from 'lucide-react';
 import { PageHeader } from '../components/common/PageHeader';
 import { DataTable } from '../components/common/DataTable';
 import { StatusPill } from '../components/common/StatusPill';
@@ -102,7 +102,11 @@ export function ApprovalsPage() {
           key: 'period',
           header: 'Period',
           sortable: true,
-          value: (evaluation) => cycles.find((cycle) => cycle.id === evaluation.cycleId)?.name ?? ''
+          value: (evaluation) => cycles.find((cycle) => cycle.id === evaluation.cycleId)?.name ?? '',
+          render: (evaluation) =>
+          <span className="whitespace-nowrap text-sm text-fg">
+                {cycles.find((cycle) => cycle.id === evaluation.cycleId)?.name ?? '—'}
+              </span>
         },
         {
           key: 'score',
@@ -111,10 +115,12 @@ export function ApprovalsPage() {
           sortable: true,
           value: (evaluation) => scorePercentage(finalMarks(evaluation), evaluation.totalMarks) ?? 0,
           render: (evaluation) =>
-          <span className="font-mono text-sm text-fg">
-                {finalMarks(evaluation) ?? 0} / {evaluation.totalMarks}
-                <span className="ml-1.5 text-2xs text-fgmuted">
+          <span className="whitespace-nowrap">
+                <span className="font-mono text-sm font-semibold text-fg">
                   {scorePercentage(finalMarks(evaluation), evaluation.totalMarks) ?? '—'}%
+                </span>
+                <span className="ml-1.5 font-mono text-2xs text-fgmuted">
+                  {finalMarks(evaluation) ?? 0}/{evaluation.totalMarks}
                 </span>
               </span>
 
@@ -123,11 +129,11 @@ export function ApprovalsPage() {
           key: 'evaluators',
           header: 'Evaluators',
           render: (evaluation) =>
-          <span className="flex flex-wrap gap-1.5">
+          <span className="flex max-w-[220px] flex-wrap items-center gap-1">
                 {progressByEvaluator(evaluation).map((progress) =>
             <span
               key={progress.evaluatorId}
-              className={`rounded-full border px-1.5 font-mono text-2xs ${
+              className={`inline-flex items-center whitespace-nowrap rounded-full border px-1.5 py-0.5 font-mono text-2xs leading-none ${
               progress.submitted === progress.total ?
               'border-positive/40 bg-positive/10 text-positive' :
               'border-warning/40 bg-warning/10 text-warning'}`
@@ -145,7 +151,7 @@ export function ApprovalsPage() {
           value: (evaluation) => evaluation.updatedAt,
           render: (evaluation) =>
           <span>
-                <span className="block font-mono text-xs text-fgmuted">{formatDateTime(evaluation.updatedAt)}</span>
+                <span className="block whitespace-nowrap font-mono text-xs text-fgmuted">{formatDateTime(evaluation.updatedAt)}</span>
                 <span className="block font-mono text-2xs text-fgsubtle">
                   waiting {daysWaiting(evaluation.updatedAt)}d
                 </span>
@@ -163,9 +169,9 @@ export function ApprovalsPage() {
           align: 'right',
           render: (evaluation) =>
           canAct ?
-          <span className="flex justify-end gap-1.5">
+          <span className="flex items-center justify-end gap-1.5 whitespace-nowrap">
                 {evaluation.status === 'all-completed' &&
-            <Button size="small" variant="tertiary" onClick={() => startManagementReview(evaluation.id)}>
+            <Button size="small" variant="secondary" leftIcon={<EyeIcon size={13} />} onClick={() => startManagementReview(evaluation.id)}>
                     Start review
                   </Button>
             }
