@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import {
   allRequiredSubmitted,
   criteriaForEvaluator,
+  withoutSelfEvaluation,
   eligibleForCycle,
   finalMarks,
   nextEvaluationStatus,
@@ -94,7 +95,7 @@ function seedData(): PersistedData {
     cycles: seed.cycles,
     criteria: seed.criteria,
     templates: seed.templates,
-    kpiEvaluations: seed.kpiEvaluations,
+    kpiEvaluations: withoutSelfEvaluation(seed.kpiEvaluations),
     bands: seed.bands,
     auditLogs: seed.auditLogs,
     notifications: seed.notifications,
@@ -166,7 +167,7 @@ function loadInitialData(): PersistedData {
       cycles: savedArray(data.cycles, fallback.cycles),
       criteria: savedArray(data.criteria, fallback.criteria),
       templates: savedArray(data.templates, fallback.templates),
-      kpiEvaluations: savedArray(data.kpiEvaluations, fallback.kpiEvaluations),
+      kpiEvaluations: withoutSelfEvaluation(savedArray(data.kpiEvaluations, fallback.kpiEvaluations)),
       bands: savedArray(data.bands, fallback.bands),
       auditLogs: savedArray(data.auditLogs, fallback.auditLogs),
       notifications: savedArray(data.notifications, fallback.notifications),
@@ -501,6 +502,7 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     if (!evaluation || !cycle) return 'Evaluation not found.';
     if (cycle.status !== 'active') return 'The evaluation period is not active.';
     if (evaluation.status === 'approved' || evaluation.status === 'closed') return 'This evaluation is already locked.';
+    if (evaluation.employeeId === me.id) return 'You cannot score your own KPI evaluation.';
     const mine = can('approve') ? [] : criteriaForEvaluator(evaluation, me.id);
     if (!mine.length) return 'No criteria are assigned to you for this employee.';
     const inputMap = new Map(inputs.map((input) => [input.criterionId, input]));

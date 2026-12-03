@@ -23,7 +23,30 @@ export function criteriaForEvaluator(
 evaluation: EmployeeKpiEvaluation,
 evaluatorId: ID)
 : KpiEvaluationCriterion[] {
+  if (evaluation.employeeId === evaluatorId) return [];
   return evaluation.criteria.filter((criterion) => criterion.evaluatorId === evaluatorId);
+}
+
+export function withoutSelfEvaluation(evaluations: EmployeeKpiEvaluation[]): EmployeeKpiEvaluation[] {
+  return evaluations.map((evaluation) => {
+    if (!evaluation.criteria.some((criterion) => criterion.evaluatorId === evaluation.employeeId)) return evaluation;
+    const others = evaluation.criteria.filter((criterion) => criterion.evaluatorId !== evaluation.employeeId);
+    const fallback = (
+    others.find((criterion) => criterion.evaluatorGroup === 'pm') ??
+    others.find((criterion) => criterion.evaluatorGroup === 'hr') ??
+    others[0])?.evaluatorId;
+    if (!fallback) return evaluation;
+    const locked = evaluation.status === 'approved' || evaluation.status === 'closed';
+    const updated = {
+      ...evaluation,
+      criteria: evaluation.criteria.map((criterion) =>
+      criterion.evaluatorId !== evaluation.employeeId ? criterion :
+      locked ? { ...criterion, evaluatorId: fallback } :
+      { ...criterion, evaluatorId: fallback, score: null, comment: '', status: 'pending' as const, submittedAt: null }
+      )
+    };
+    return locked ? updated : { ...updated, status: nextEvaluationStatus(updated) };
+  });
 }
 
 export interface EvaluatorProgress {
