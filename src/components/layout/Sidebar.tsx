@@ -19,7 +19,7 @@ import {
 'lucide-react';
 import { cn, formatDate } from '../../lib/utils';
 import { useApp } from '../../lib/store';
-import { scoringLabel } from '../../lib/permissions';
+import { canBeEvaluated, scoringLabel } from '../../lib/permissions';
 
 interface NavItem {
   to: string;
@@ -71,7 +71,7 @@ export function Sidebar({ open, onClose }: {open: boolean;onClose: () => void;})
     label: 'My work',
     items: [
     { to: '/score', label: scoringLabel(access, me), icon: <ClipboardCheckIcon size={15} />, badge: remaining, show: me.external || (!approver && (can('manage') || can('view_reports') || hasScoringWork)) },
-    { to: '/my-results', label: 'My results', icon: <TrophyIcon size={15} />, show: !me.external && !can('approve') },
+    { to: '/my-results', label: 'My results', icon: <TrophyIcon size={15} />, show: !me.external && canBeEvaluated(access, me.id) },
     { to: '/notifications', label: 'Notifications', icon: <BellIcon size={15} />, badge: unread, show: !approver }]
 
   },

@@ -8,7 +8,7 @@ import { Button } from '../components/ui/Button';
 import { Select } from '../components/ui/Select';
 import { EvaluationDrawer } from '../components/evaluation/EvaluationDrawer';
 import { criteriaForEvaluator } from '../lib/kpi';
-import { canSeeEmployee, scoringLabel } from '../lib/permissions';
+import { canBeEvaluated, canSeeEmployee, scoringLabel } from '../lib/permissions';
 import { useApp } from '../lib/store';
 import type { Employee, EmployeeKpiEvaluation } from '../lib/types';
 import { formatDate, fullName } from '../lib/utils';
@@ -115,6 +115,7 @@ export function ScoreTeamPage() {
   filter(
     (employee) =>
     canSeeEmployee(access, me.id, employee) &&
+    canBeEvaluated(access, employee.id) &&
     !evaluatedIds.has(employee.id)
   ).
   map((employee) => ({

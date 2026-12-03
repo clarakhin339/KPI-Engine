@@ -5,7 +5,7 @@ import { StatusPill } from '../../components/common/StatusPill';
 import { Button } from '../../components/ui/Button';
 import { Select } from '../../components/ui/Select';
 import { eligibleForCycle, progressByEvaluator } from '../../lib/kpi';
-import { hasCapability } from '../../lib/permissions';
+import { canBeEvaluated, hasCapability } from '../../lib/permissions';
 import { useApp } from '../../lib/store';
 import type { EmployeeKpiEvaluation, ID } from '../../lib/types';
 import { formatDate, fullName } from '../../lib/utils';
@@ -39,7 +39,7 @@ export function EvaluationSetupTab() {
   const availableEmployees = employees.filter(
     (item) =>
     !item.external &&
-    !hasCapability(access, item.id, 'approve') &&
+    canBeEvaluated(access, item.id) &&
     item.status === 'active' &&
     cycle &&
     eligibleForCycle(item, cycle) &&

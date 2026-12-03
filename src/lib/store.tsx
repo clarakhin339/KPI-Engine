@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   allRequiredSubmitted,
   criteriaForEvaluator,
@@ -9,7 +9,7 @@ import {
   totalTemplateMarks
 } from './kpi';
 import * as seed from './mockData';
-import { hasCapability, type AccessData } from './permissions';
+import { canBeEvaluated, hasCapability, type AccessData } from './permissions';
 import { bandFor, isValidScore } from './scoring';
 import type {
   AppNotification,
@@ -275,7 +275,7 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
   const [cycles, setCycles] = useState(initialData.cycles);
   const [criteria, setCriteria] = useState(initialData.criteria);
   const [templates, setTemplates] = useState(initialData.templates);
-  const [kpiEvaluations, setKpiEvaluations] = useState(initialData.kpiEvaluations);
+  const [storedEvaluations, setKpiEvaluations] = useState(initialData.kpiEvaluations);
   const [bands, setBands] = useState(initialData.bands);
   const [auditLogs, setAuditLogs] = useState(initialData.auditLogs);
   const [allNotifications, setNotifications] = useState(initialData.notifications);
@@ -284,6 +284,10 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
 
   const me = employees.find((employee) => employee.id === currentUserId) ?? employees[0];
   const access: AccessData = { employees, assignments };
+  const kpiEvaluations = useMemo(
+    () => storedEvaluations.filter((evaluation) => canBeEvaluated({ employees, assignments }, evaluation.employeeId)),
+    [storedEvaluations, employees, assignments]
+  );
   const activeCycle = cycles.find((cycle) => cycle.status === 'active');
   const can = (capability: Capability) => hasCapability(access, me.id, capability);
   const employeeById = (id: ID | null | undefined) => employees.find((employee) => employee.id === id);
@@ -305,7 +309,7 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
       cycles,
       criteria,
       templates,
-      kpiEvaluations,
+      kpiEvaluations: storedEvaluations,
       bands,
       auditLogs,
       notifications: allNotifications,
@@ -327,7 +331,7 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     cycles,
     criteria,
     templates,
-    kpiEvaluations,
+    storedEvaluations,
     bands,
     auditLogs,
     allNotifications,
@@ -397,8 +401,8 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     if (!eligibleForCycle(employee, cycle)) {
       return `${fullName(employee)} does not meet the four-month eligibility rule for ${cycle.name}.`;
     }
-    if (hasCapability(access, employee.id, 'approve')) {
-      return `${fullName(employee)} is a management approver and is not evaluated.`;
+    if (!canBeEvaluated(access, employee.id)) {
+      return `${fullName(employee)} is HR or management staff and is not evaluated.`;
     }
     if (kpiEvaluations.some((evaluation) => evaluation.cycleId === cycle.id && evaluation.employeeId === employee.id)) {
       return `${fullName(employee)} already has an evaluation for ${cycle.name}.`;

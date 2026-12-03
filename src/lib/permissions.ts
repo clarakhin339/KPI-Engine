@@ -18,6 +18,10 @@ export function hasCapability(data: AccessData, userId: ID, capability: Capabili
   return grantsOf(data, userId).some((assignment) => assignment.capabilities.includes(capability));
 }
 
+export function canBeEvaluated(data: AccessData, employeeId: ID): boolean {
+  return !hasCapability(data, employeeId, 'approve') && !hasCapability(data, employeeId, 'manage');
+}
+
 export function covers(assignment: RoleAssignment, employee: Employee): boolean {
   return assignment.teamId === null || assignment.teamId === employee.teamId;
 }
