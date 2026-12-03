@@ -5,6 +5,7 @@ import { StatusPill } from '../../components/common/StatusPill';
 import { Button } from '../../components/ui/Button';
 import { Select } from '../../components/ui/Select';
 import { eligibleForCycle, progressByEvaluator } from '../../lib/kpi';
+import { hasCapability } from '../../lib/permissions';
 import { useApp } from '../../lib/store';
 import type { EmployeeKpiEvaluation, ID } from '../../lib/types';
 import { formatDate, fullName } from '../../lib/utils';
@@ -22,7 +23,8 @@ export function EvaluationSetupTab() {
     removeEvaluation,
     rankById,
     positionById,
-    pushToast
+    pushToast,
+    access
   } = useApp();
   const [cycleId, setCycleId] = useState(activeCycle?.id ?? cycles.find((cycle) => cycle.status !== 'closed')?.id ?? '');
   const [employeeId, setEmployeeId] = useState('');
@@ -37,6 +39,7 @@ export function EvaluationSetupTab() {
   const availableEmployees = employees.filter(
     (item) =>
     !item.external &&
+    !hasCapability(access, item.id, 'approve') &&
     item.status === 'active' &&
     cycle &&
     eligibleForCycle(item, cycle) &&
@@ -47,10 +50,10 @@ export function EvaluationSetupTab() {
   );
   const evaluatorChoices = useMemo(() =>
   employees.
-  filter((item) => item.status === 'active' && !item.external && item.id !== employee?.id).
+  filter((item) => item.status === 'active' && !item.external && item.id !== employee?.id && !hasCapability(access, item.id, 'approve')).
   map((item) => ({ value: item.id, label: `${fullName(item)} · ${item.employeeCode}` })).
   sort((a, b) => a.label.localeCompare(b.label)),
-  [employees, employee]);
+  [employees, employee, access]);
 
   const submit = () => {
     if (!cycle || !employee || !template) {

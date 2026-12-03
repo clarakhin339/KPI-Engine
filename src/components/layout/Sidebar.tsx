@@ -68,8 +68,8 @@ export function Sidebar({ open, onClose }: {open: boolean;onClose: () => void;})
   {
     label: 'My work',
     items: [
-    { to: '/score', label: scoringLabel(access, me), icon: <ClipboardCheckIcon size={15} />, badge: remaining, show: true },
-    { to: '/my-results', label: 'My results', icon: <TrophyIcon size={15} />, show: !me.external },
+    { to: '/score', label: scoringLabel(access, me), icon: <ClipboardCheckIcon size={15} />, badge: remaining, show: me.external || !can('approve') },
+    { to: '/my-results', label: 'My results', icon: <TrophyIcon size={15} />, show: !me.external && !can('approve') },
     { to: '/notifications', label: 'Notifications', icon: <BellIcon size={15} />, badge: unread, show: true }]
 
   },

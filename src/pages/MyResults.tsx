@@ -6,10 +6,10 @@ import { useApp } from '../lib/store';
 import { formatDate, formatDateTime } from '../lib/utils';
 
 export function MyResultsPage() {
-  const { me, cycles, activeCycle, kpiEvaluations, bandById, nameOf } = useApp();
+  const { me, cycles, activeCycle, kpiEvaluations, bandById, nameOf, can } = useApp();
 
   const published = kpiEvaluations.
-  filter((evaluation) => evaluation.employeeId === me.id && evaluation.status === 'closed').
+  filter((evaluation) => evaluation.employeeId === me.id && evaluation.status === 'closed' && !can('approve')).
   sort((a, b) => (cycles.find((cycle) => cycle.id === b.cycleId)?.startDate ?? '').localeCompare(
     cycles.find((cycle) => cycle.id === a.cycleId)?.startDate ?? ''
   ));

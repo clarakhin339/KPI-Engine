@@ -397,6 +397,9 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     if (!eligibleForCycle(employee, cycle)) {
       return `${fullName(employee)} does not meet the four-month eligibility rule for ${cycle.name}.`;
     }
+    if (hasCapability(access, employee.id, 'approve')) {
+      return `${fullName(employee)} is a management approver and is not evaluated.`;
+    }
     if (kpiEvaluations.some((evaluation) => evaluation.cycleId === cycle.id && evaluation.employeeId === employee.id)) {
       return `${fullName(employee)} already has an evaluation for ${cycle.name}.`;
     }
@@ -413,6 +416,9 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
       if (evaluator.id === employee.id) return `${fullName(employee)} cannot evaluate their own KPI.`;
       if (evaluator.external || evaluator.status !== 'active') {
         return `${fullName(evaluator)} cannot be assigned as an evaluator.`;
+      }
+      if (hasCapability(access, evaluator.id, 'approve')) {
+        return `${fullName(evaluator)} is a management approver and cannot be assigned as an evaluator.`;
       }
       snapshots.push({
         id: uid('ec'),
@@ -491,7 +497,7 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     if (!evaluation || !cycle) return 'Evaluation not found.';
     if (cycle.status !== 'active') return 'The evaluation period is not active.';
     if (evaluation.status === 'approved' || evaluation.status === 'closed') return 'This evaluation is already locked.';
-    const mine = criteriaForEvaluator(evaluation, me.id);
+    const mine = can('approve') ? [] : criteriaForEvaluator(evaluation, me.id);
     if (!mine.length) return 'No criteria are assigned to you for this employee.';
     const inputMap = new Map(inputs.map((input) => [input.criterionId, input]));
     const now = new Date().toISOString();
@@ -823,7 +829,7 @@ export function AppProvider({ children }: {children: React.ReactNode;}) {
     access,
     can,
     activeCycle,
-    myKpiEvaluations: kpiEvaluations.filter(
+    myKpiEvaluations: can('approve') ? [] : kpiEvaluations.filter(
       (evaluation) => criteriaForEvaluator(evaluation, me.id).length > 0
     ),
     assignEvaluation,
